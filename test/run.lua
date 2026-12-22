@@ -37,7 +37,7 @@ local function test(name, fn)
   if not ok then failed = failed + 1; print("FAIL  " .. name .. "\n      " .. tostring(err)) end
 end
 
-for _, name in ipairs{ "model_test", "pulls_test", "text_test", "view_test", "store_test", "privacy_test" } do
+for _, name in ipairs{ "model_test", "pulls_test", "runner_test", "text_test", "view_test", "store_test", "privacy_test" } do
   if rex.fs.exists(here .. "/" .. name .. ".lua") then require(name)(test, t) end
 end
 print(("%d tests, %d failed"):format(ran, failed))

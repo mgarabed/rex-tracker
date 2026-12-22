@@ -10,3 +10,6 @@
 *.db
 *.gate.lock*
 .beads-credential-key
+
+# Beads / Dolt files (added by bd init)
+.beads/proxieddb/

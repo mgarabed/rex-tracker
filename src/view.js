@@ -34,9 +34,9 @@ export function draw(board, W, H, look) {
   }
   // The last good items stay on screen when a later read fails.
   if (data.problem) {
-    f.text(MARGIN, top, cut(`Not up to date. ${data.problem.text}`, W - 2 * MARGIN), C.fail);
-    f.across(0, top + 1, W);
-    top += 2;
+    f.text(MARGIN, top + f.pad, cut(`Not up to date. ${data.problem.text}`, W - 2 * MARGIN), C.fail);
+    f.across(0, top + f.pad + 1, W);
+    top += f.pad + 2;
   }
 
   const whole = { x: 0, w: W, top, bottom };

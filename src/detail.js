@@ -27,6 +27,7 @@ export function detail(f, board, { x, w, top, bottom, back }) {
   const { C } = f;
   let y0 = top;
   if (back) {
+    y0 += f.pad;
     f.text(x + 2, y0, back, C.muted);
     f.hit(x, y0, Math.min(w, 14), 1, "back");
     f.across(x ? x - 1 : 0, y0 + 1, x ? w + 1 : w); // it meets the line beside the page

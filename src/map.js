@@ -8,8 +8,9 @@ const NODE = 28; // columns
 const GAP = 7;
 const ROWS = 4; // from one box to the next
 
-export function map(f, board, { x, w, top, bottom }) {
+export function map(f, board, { x, w, top: first, bottom }) {
   const { C } = f;
+  const top = first + f.pad;
   const { layout, byId, lit } = board;
   if (!layout.nodes.length && !layout.lanes.length) {
     wrap("No open items depend on each other yet. Link two with bd dep add.", w - 4).forEach((s, i) => f.text(x + 2, top + 1 + i, s, C.muted));

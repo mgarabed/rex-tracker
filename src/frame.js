@@ -12,6 +12,7 @@ export class Frame {
   constructor(W, H, { cw, ch, colors, spin = 0 }) {
     Object.assign(this, { W, H, cw, ch, C: colors, spin });
     this.u = ch / REF;
+    this.pad = H >= 24 ? 1 : 0; // blank rows between a line across the pane and the text under it
     this.pics = [];
     this.texts = []; // { x, y, s, c, b, bg }
     this.hits = []; // { x, y, w, h, what }

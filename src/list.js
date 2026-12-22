@@ -21,15 +21,18 @@ export function list(f, board, { x, w, top, bottom }) {
   const end = x + w - 2;
   let y = top;
   if (!narrow && bottom - top >= 34 && !board.filter && chart(f, board, x, w, y)) y += CHART_ROWS;
+  y += f.pad;
 
   // How much space rows get depends on the pane's height: rows of one line, with space around the busy ones, or around all.
   const roomy = f.H >= 46;
   const airy = f.H >= 30;
   const all = board.entries();
+  const lineAfter = (n) => roomy || (airy && busy(all[n + 1])); // a heading has its blank line after it, else before it
   const high = (n) => {
     if (busy(all[n])) return airy ? 3 : 2;
     if (all[n].kind !== "heading") return roomy ? 2 : 1;
-    return airy && !roomy && busy(all[n - 1]) && !busy(all[n + 1]) ? 1 : 2; // the row before it already left a line
+    if (lineAfter(n)) return 2;
+    return n === 0 || (airy && busy(all[n - 1])) ? 1 : 2; // there is already a blank line over it
   };
   const room = bottom - y;
   if (!all.length) {
@@ -64,7 +67,7 @@ export function list(f, board, { x, w, top, bottom }) {
       const [above, size] = busy(e) && airy ? [0.45, 2.9] : roomy ? [0.35, 1.7] : [0, lines];
       f.box("row", x + 1, y - above, w - 2, size, -3, { fill: C.selected });
     }
-    if (e.kind === "heading") heading(f, e, left, end, roomy || (airy && busy(all[n + 1])) ? y : y + h - 1, narrow);
+    if (e.kind === "heading") heading(f, e, left, end, lineAfter(n) ? y : y + h - 1, narrow);
     else if (e.kind === "more") f.text(left, y, e.all ? "Show fewer" : `Show ${e.hidden} more`, on ? C.fg : C.muted);
     else if (busy(e)) busyRow(f, e.item, left, end, y, narrow);
     else row(f, board, e, left, end, y, { narrow, roomy });
@@ -139,6 +142,6 @@ function chart(f, board, x, w, y) {
   f.text(left + wide + 1, y + 3 - Math.min(1, Math.round((2 * last.closed) / Math.max(1, last.created))), labels[1], C.done);
   f.text(left, y + 4, dayName(days[0].day), C.dim);
   f.right(left + wide, y + 4, "today", C.dim);
-  f.across(x, y + 5, w);
+  f.across(x, y + 5, w, "bottom");
   return true;
 }

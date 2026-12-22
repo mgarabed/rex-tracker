@@ -57,7 +57,25 @@ test("map: arrows go to the nearest box, and folding keeps the selection on some
   assert.equal(b.selected, "app-1");
   assert.ok(!b.stops().includes("app-13"));
   press(b, "f");
-  assert.ok(b.stops().includes(b.selected));
+  assert.equal(b.selected, "app-13");
+  b.click(["fold", "app-2"]); // another epic: the selection stays
+  assert.equal(b.selected, "app-13");
+  b.pick("app-2");
+  press(b, "f");
+  assert.equal(b.laneOf(b.selected).id, "app-2");
+});
+
+test("scrolling: the item's page and the build panel scroll, and a hidden page doesn't", () => {
+  const b = board({ W: 60 });
+  press(b, "space space");
+  assert.equal(b.pageTop, 0);
+  b.open("app-60");
+  press(b, "space b");
+  assert.equal(b.pageTop, 0);
+  press(b, "space");
+  assert.equal(b.pageTop, 8);
+  press(b, "esc esc enter");
+  assert.equal(b.pageTop, 0);
 });
 
 test("filter: the selection moves to a match, and Enter can't open what is hidden", () => {
@@ -165,4 +183,17 @@ test("build: without asking, or by hand, when the settings say so", () => {
   press(copy, "b");
   assert.equal(copy.panel.kind, "command");
   assert.deepEqual(copy.calls, []);
+});
+
+test("build: an item that still waits on others is always asked about, and says so", () => {
+  const b = board({ settings: { confirm: false } });
+  b.open("app-13");
+  press(b, "b");
+  assert.deepEqual([b.panel.kind, b.panel.plan.waits, b.calls], ["confirm", ["app-11", "app-12", "app-50"], []]);
+});
+
+test("build: a title can't put escape sequences in the command", () => {
+  const b = board({ rows: [row("a-1", { title: "x\x1b[201~\nrm -rf y" })], settings: { prompt: "Do {title}" } });
+  press(b, "b");
+  assert.doesNotMatch(JSON.stringify(b.panel.plan), /\\u001b|\\n/);
 });

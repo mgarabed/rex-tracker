@@ -6,6 +6,6 @@
   "private": true,
   "type": "module",
   "bin": { "rex-tracker": "bin/rex-tracker.js" },
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.2" },
   "scripts": { "test": "node --test" }
 }

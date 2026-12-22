@@ -126,6 +126,17 @@ test("a terminal that keeps no pictures doesn't make it draw forever", () => {
   assert.ok(screen.retries <= 500);
 });
 
+test("a board that is open for long keeps repairing its pictures", () => {
+  const clock = { now: 0 };
+  const { terminal, screen, frame } = setup(undefined, { now: () => clock.now });
+  for (let i = 0; i < 20; i++) {
+    clock.now += 60000;
+    terminal.lose();
+    screen.reset();
+    same(terminal, frame(150, 60), `loss ${i}`);
+  }
+});
+
 test("memory stays in the budget, and what is on the screen is never dropped", () => {
   const { terminal, screen, board, frame } = setup(120e6, { budget: 1e6 });
   for (let i = 0; i < 60; i++) {

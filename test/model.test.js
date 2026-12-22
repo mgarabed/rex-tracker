@@ -22,6 +22,8 @@ test("settings: each project keeps its own", () => {
   assert.equal(m.settingsFor(all, "/b").target, "copy");
   assert.equal(m.settingsFor(all, "/b").prompt, m.DEFAULTS.prompt);
   assert.equal(m.settingsFor(all, "/c").command, "agent");
+  const bad = { target: "copy", command: "mine", projects: { "/p": { target: "clipboard", command: "" } } };
+  assert.deepEqual([m.settingsFor(bad, "/p").target, m.settingsFor(bad, "/p").command], ["copy", "mine"]); // not the defaults
   assert.deepEqual(m.settingsFor(null, "/new"), m.DEFAULTS);
   assert.deepEqual(m.settingsFor("broken", null), m.DEFAULTS);
 });
@@ -316,4 +318,10 @@ test("filter: the list shows every match, with no Show more and no empty section
   assert.deepEqual(m.listEntries(s, new Set(), "f-1").map((e) => e.item?.id ?? e.key), ["finished", "f-1"]);
   assert.deepEqual(m.listEntries(s, new Set(), "nothing like it"), []);
   assert.deepEqual(m.listEntries(s, new Set(), "  "), m.listEntries(s, new Set()));
+});
+
+test("an agent that failed says so, until its pull request is merged", () => {
+  const w = (state) => ({ pane: { status: "error", since: 5 }, pull: state && { state } });
+  assert.deepEqual(m.stateOf(w(null)), { kind: "fail", text: "Agent failed", since: 5 });
+  assert.equal(m.stateOf(w("merged")).text, "Merged");
 });

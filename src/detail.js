@@ -217,6 +217,10 @@ function ask(f, board, page, { left, room }) {
     words(reason, C.fail);
     page.gap();
   }
+  if (plan.waits.length) {
+    words(`It still waits on ${plan.waits.join(", ")}.`, C.run);
+    page.gap();
+  }
   words(kind === "confirm" ? "This runs in a new background tab:" : `${reason ? "Nothing was started. " : ""}Run this in any terminal:`, C.muted);
   page.gap();
   const shown = wrap(kind === "confirm" ? plan.command : plan.line, room - 2);

@@ -20,6 +20,15 @@ test("a lone escape is the key once nothing follows it", () => {
   assert.deepEqual(input.flush(), []);
 });
 
+test("a key with Alt does nothing, and the keys after it still work", () => {
+  assert.deepEqual(all("\x1bb\x1bqj"), [{ key: "j" }]);
+  assert.deepEqual(all("\x1b\x1b[A").map((e) => e.key), ["esc", "up"]);
+  for (const c of "P]_[O") {
+    const input = new Input();
+    assert.deepEqual([...input.feed(`\x1b${c}`), ...input.flush(), ...input.feed("j\x03")], [{ key: "j" }, { key: "interrupt" }], c);
+  }
+});
+
 test("answers from the terminal are never read as keys", () => {
   assert.deepEqual(all("\x1b_Gi=7,p=9;OK\x1b\\\x1b_Gi=8;ENOENT:gone\x1b\\"), [{ image: 7, ok: true }, { image: 8, ok: false }]);
   assert.deepEqual(all("\x1b]11;rgb:1f1f/2323/2929\x1b", "\\\x1b]4;1;rgb:e0/6c/75\x07\x1b]4;9;rgb:00/00/00\x07"),

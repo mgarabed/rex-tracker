@@ -7,7 +7,7 @@ const KEYS = {
   "\x1b": "esc", "\x03": "interrupt",
 };
 const COLORS = { 11: "bg", 10: "fg", "4;1": "red", "4;2": "green", "4;3": "yellow", "4;4": "blue", "4;6": "cyan" };
-const TOKEN = /\x1b\[200~([\s\S]*?)\x1b\[201~|\x1b[_\]P][\s\S]*?(?:\x07|\x1b\\)|\x1b\[(?!200~)[0-?]*[ -/]*[@-~]|\x1bO[A-Z]|\x1b(?![[\]_PO])|[^\x1b]/guy;
+const TOKEN = /\x1b\[200~([\s\S]*?)\x1b\[201~|\x1b[_\]P][\s\S]*?(?:\x07|\x1b\\)|\x1b\[(?!200~)[0-?]*[ -/]*[@-~]|\x1bO[A-Z]|\x1b[^[\]_PO\x1b]|\x1b(?=\x1b)|\x1b$|[^\x1b]/guy;
 const LONGEST = 1 << 20; // an unfinished piece longer than this is noise
 
 export const ASK_COLORS = Object.keys(COLORS).map((n) => `\x1b]${n};?\x1b\\`).join("");
@@ -32,11 +32,12 @@ export class Input {
     return out;
   }
 
-  // Called when nothing more came for a moment: a lone escape was the key.
+  // Called when nothing more came for a moment. A lone escape was the key. An escape and one character was that key with
+  // Alt, which does nothing here, and must not make everything after it wait for an end.
   flush() {
-    if (this.held !== "\x1b") return [];
-    this.held = "";
-    return [{ key: "esc" }];
+    const lone = this.held === "\x1b";
+    if (lone || /^\x1b[[\]_PO]$/.test(this.held)) this.held = "";
+    return lone ? [{ key: "esc" }] : [];
   }
 }
 

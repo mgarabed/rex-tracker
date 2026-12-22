@@ -122,6 +122,7 @@ test("Rex: the most urgent agent of a terminal, tabs nobody named, and not the b
   assert.deepEqual(t.agents, [{ pane: "b1", status: "blocked", since: Date.parse("2026-01-01T00:00:00Z") }]);
   assert.deepEqual(t.spaces[0].tabs.map((x) => x.named), [true, false]);
   assert.deepEqual(terminalsOf({}, "me").panes, []); // Lua's empty list
+  assert.equal(terminalsOf([terminal({ records: [{ state: "working" }, { state: "error" }] })], "me").agents[0].status, "error");
 });
 
 const plan = { id: "app-2", name: "app-2 Two\x1b[2J", folder: "/r", argv: ["agent", "--x", "it's; $(rm) `all`"] };

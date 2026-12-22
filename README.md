@@ -22,7 +22,7 @@ project: `rex-tracker --demo` opens it.
 
 ## Install
 
-You need Rex, Node 22 or later, and `bd` on your PATH. `git` adds worktrees, and `gh` adds pull requests and checks; both
+You need Rex, Node 22.2 or later, and `bd` on your PATH. `git` adds worktrees, and `gh` adds pull requests and checks; both
 are optional. There is nothing else to install.
 
 ```sh
@@ -108,7 +108,7 @@ They go in `~/.config/rex-tracker/settings.json`. Every one is optional, and the
 
 - `command` is the agent, with any arguments. `prompt` is its last argument, with `{id}` and `{title}` filled in.
 - `target` is `tab`, or `copy` to be shown the command instead of starting it.
-- `confirm` shows the command before starting it.
+- `confirm` shows the command before starting it. An item that still waits on others is always asked about.
 - `projects` holds the same settings for one project, by the folder of its main checkout:
   `{ "~/src/shop": { "command": "claude --model opus" } }`.
 

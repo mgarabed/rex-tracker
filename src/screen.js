@@ -9,7 +9,7 @@ import { glyphs, safe } from "./text.js";
 
 const BUDGET = 48e6; // bytes, as the terminal holds them: four for each pixel
 const CHUNK = 4096;
-const RETRIES = 500; // for a terminal that never keeps a picture
+const RETRIES = 500; // a minute, for a terminal that never keeps a picture
 
 const graphics = (keys, data = "") => `\x1b_G${keys}${data && `;${data}`}\x1b\\`;
 const go = (x, y) => `\x1b[${y + 1};${x + 1}H`;
@@ -18,15 +18,17 @@ const BLANK = { s: " ", style: "" };
 const REST = { s: "", style: null }; // the second half of a wide character
 
 export class Screen {
-  constructor(write, { budget = BUDGET } = {}) {
+  constructor(write, { budget = BUDGET, now = Date.now } = {}) {
     this.write = write;
+    this.now = now;
     this.budget = budget;
     this.images = new Map(); // key -> { id, size }, the longest unused first
     this.bytes = 0;
     this.placed = new Map(); // where and what -> { id, pid }
     this.grid = null; // the cells on the screen, or null when they can't be trusted
     this.next = 1;
-    this.retries = 0;
+    this.retries = 0; // pictures sent again since `since`
+    this.since = now();
     this.stale = ""; // what removes placements that were given up on
   }
 
@@ -43,6 +45,7 @@ export class Screen {
 
   // What the terminal said about a picture. True when it is missing, and a new frame would send it again.
   reply(id, ok) {
+    if (this.now() - this.since >= 60000) Object.assign(this, { retries: 0, since: this.now() });
     if (ok || this.retries >= RETRIES) return false;
     for (const [key, image] of this.images) if (image.id === id) this.forget(key);
     let shown = false;

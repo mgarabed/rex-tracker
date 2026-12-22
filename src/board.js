@@ -1,7 +1,7 @@
 // What the board is showing, and what keys and clicks do to it. No drawing and no I/O: `data` is a Store or anything
 // shaped like one, and `act` does what reaches outside. One rule runs through it: keys only reach what is drawn.
 import { buildPlan, joinWork, layoutMap, listEntries, sections, trace } from "./model.js";
-import { glyphs } from "./text.js";
+import { glyphs, safe } from "./text.js";
 
 export const VIEWS = [["list", "List"], ["map", "Map"], ["wall", "Wall"]];
 export const WIDE = 104; // from here an item opens beside the list
@@ -19,6 +19,7 @@ export class Board {
     this.typing = false; // keys go to the filter
     this.expanded = new Set();
     this.folded = new Set();
+    this.inFold = new Map(); // epic -> the item that was selected when it was folded
     this.note = null; // { text, bad }
     // Where each part is scrolled to. Drawing keeps these in range, and `reveal` asks it to bring the selection into view.
     Object.assign(this, { listTop: 0, pageTop: 0, wallTop: 0, mapX: 0, mapY: 0, reveal: true });
@@ -109,6 +110,7 @@ export class Board {
   open(id) {
     this.typing = false;
     this.panel = null;
+    this.pageTop = 0;
     if (String(id).startsWith("more:")) {
       const was = this.stops().indexOf(id);
       this.toggle(this.expanded, id.slice(5));
@@ -123,9 +125,21 @@ export class Board {
   }
 
   fold(id) {
+    const before = this.selected;
     this.toggle(this.folded, id);
     this.join();
-    this.settle(this.boxes().findIndex((b) => b.id === id));
+    const lane = this.layout.lanes.find((l) => l.id === id);
+    if (lane?.folded) {
+      if (this.stops().includes(before)) return void (this.reveal = true);
+      this.inFold.set(id, before);
+      return this.pick(id);
+    }
+    // Unfolded: back to the item it was folded from, or its first one.
+    if (before !== id) return this.settle();
+    const inside = this.boxes().filter((b) => this.laneOf(b.id)?.id === id).map((b) => b.id);
+    const was = this.inFold.get(id);
+    this.pick(inside.includes(was) ? was : inside[0] ?? this.selected);
+    this.settle();
   }
 
   setFilter(text) {
@@ -180,10 +194,13 @@ export class Board {
     const item = this.item;
     if (!this.can(what) || (!button && !this.reading && !this.stops().includes(item.id))) return;
     if (what !== "build") return this.act[what]?.(item, this.work.get(item.id));
-    const plan = { id: item.id, title: item.title, ...buildPlan(item, this.data.settings, this.data.project.main) };
+    // The title can end up in the command, and on the clipboard with it, so it is cleaned before that.
+    const title = safe(item.title);
+    const waits = item.blockers.filter((id) => this.byId.has(id) && this.byId.get(id).status !== "closed");
+    const plan = { id: item.id, title, waits, ...buildPlan({ ...item, title }, this.data.settings, this.data.project.main) };
     this.pageTop = 0;
     if (this.data.settings.target === "copy") this.panel = { kind: "command", plan };
-    else if (this.data.settings.confirm) this.panel = { kind: "confirm", plan };
+    else if (this.data.settings.confirm || waits.length) this.panel = { kind: "confirm", plan };
     else this.start(plan);
   }
 
@@ -216,8 +233,10 @@ export class Board {
   // Takes a character or a key's name. Returns "quit" when there was nothing left to close.
   key(k) {
     this.note = null;
+    const page = { space: 8, pagedown: 8, pageup: -8 }[k]; // drawing stops it at both ends
     if (this.panel) {
-      if (k === "enter") this.accept();
+      if (page) this.pageTop += page;
+      else if (k === "enter") this.accept();
       else if ((k === "esc" || k === "q") && !this.panel.starting) this.back();
       return;
     }
@@ -234,8 +253,7 @@ export class Board {
       return;
     }
     if (k === "enter") return void (this.stops().includes(this.selected) && this.open(this.selected));
-    if (k === "space" || k === "pagedown") return void (this.pageTop += 8);
-    if (k === "pageup") return void (this.pageTop -= 8); // drawing stops it at the top
+    if (page) return void (this.pageTop += this.covered || this.split ? page : 0); // only when an item is on the screen
     if (k === "f" && this.view === "map") {
       const epic = this.layout.lanes.find((l) => l.id === this.selected) ?? this.laneOf(this.selected);
       return void (epic && this.fold(epic.id));

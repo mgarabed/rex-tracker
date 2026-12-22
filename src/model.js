@@ -11,19 +11,19 @@ export const DEFAULTS = {
 export const TARGETS = ["tab", "copy"];
 export const HINTS = ["build", "shape", "you"];
 
-// Settings come from a file people can edit, so every field is checked on its own.
-export function normalizeSettings(raw) {
+// Settings come from a file people can edit, so every field is checked on its own. A bad one is as in `fallback`.
+export function normalizeSettings(raw, fallback = DEFAULTS) {
   const r = raw && typeof raw === "object" ? raw : {};
-  const text = (v, fallback) => (typeof v === "string" && v.trim() ? v.trim() : fallback);
-  const bool = (v, fallback) => (typeof v === "boolean" ? v : fallback);
+  const text = (v, other) => (typeof v === "string" && v.trim() ? v.trim() : other);
+  const bool = (v, other) => (typeof v === "boolean" ? v : other);
   const labels = r.labels && typeof r.labels === "object" ? r.labels : {};
   return {
-    target: TARGETS.includes(r.target) ? r.target : DEFAULTS.target,
-    confirm: bool(r.confirm, DEFAULTS.confirm),
-    command: text(r.command, DEFAULTS.command),
-    prompt: text(r.prompt, DEFAULTS.prompt),
-    labels: Object.fromEntries(HINTS.map((h) => [h, text(labels[h], DEFAULTS.labels[h])])),
-    github: bool(r.github, DEFAULTS.github),
+    target: TARGETS.includes(r.target) ? r.target : fallback.target,
+    confirm: bool(r.confirm, fallback.confirm),
+    command: text(r.command, fallback.command),
+    prompt: text(r.prompt, fallback.prompt),
+    labels: Object.fromEntries(HINTS.map((h) => [h, text(labels[h], fallback.labels[h])])),
+    github: bool(r.github, fallback.github),
   };
 }
 
@@ -32,7 +32,7 @@ export function settingsFor(all, project, home = "") {
   const base = all && typeof all === "object" && !Array.isArray(all) ? all : {};
   const full = (path) => (path.startsWith("~/") ? home + path.slice(1) : path).replace(/\/+$/, "");
   const own = Object.entries(base.projects && typeof base.projects === "object" ? base.projects : {}).find(([path]) => full(path) === project)?.[1];
-  return normalizeSettings(own && typeof own === "object" ? { ...base, ...own, labels: { ...base.labels, ...own.labels } } : base);
+  return normalizeSettings(own, normalizeSettings(base));
 }
 
 // ---- beads
@@ -149,7 +149,7 @@ function checksOf(rollup) {
 
 // ---- what is being worked on
 
-const URGENCY = ["blocked", "working", "done", "idle"];
+const URGENCY = ["blocked", "error", "working", "done", "idle"];
 
 // Joins items to worktrees, panes and agents. Nothing is stored: a pane belongs to an item when its live folder is in the
 // item's worktree, or when its tab is named after the item (a tab opened before the worktree exists). A pull request alone
@@ -219,6 +219,7 @@ export function stateOf(w, closed = false) {
   const since = w?.pane?.since ?? null;
   if (agent === "blocked") return { kind: "you", text: "Needs you", since };
   const merged = w?.pull?.state === "merged";
+  if (agent === "error" && !merged) return { kind: "fail", text: "Agent failed", since };
   if (!merged && w?.pull?.checks === "failed") return { kind: "fail", text: "Checks failed", since: null };
   if (agent === "working") return { kind: "run", text: "Working", since };
   if (merged) return { kind: "done", text: "Merged", since: null };

@@ -129,3 +129,15 @@ test("a pane that is too small, or a project that can't be read, says so", () =>
   const f = draw(new Board(data), 60, 30, look);
   assert.ok(f.texts.some((t) => t.s === "No beads database here."));
 });
+
+test("map: a dependency on an epic has a line, folded or not", () => {
+  const row = (id, over) => ({ id, title: id, status: "open", priority: 2, created_at: at, dependencies: [], ...over });
+  const rows = [row("a-1", { issue_type: "epic" }), row("a-2", { parent: "a-1" }), row("a-3", { dependencies: [{ issue_id: "a-3", depends_on_id: "a-1", type: "blocks" }] })];
+  const board = new Board(demo({ rows }));
+  board.show("map");
+  for (const how of ["unfolded", "folded"]) {
+    assert.equal(draw(board, 120, 40, look).shapes.filter((s) => s.kind === "links").length, 1, how);
+    check(board, 120, 40, how);
+    board.fold("a-1");
+  }
+});

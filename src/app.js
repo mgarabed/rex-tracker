@@ -136,7 +136,9 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
       soon();
     } else if (e.focus) {
       stdout.write(ASK_COLORS); // the theme may have changed
+      // Reads are slower while the board's tab isn't showing, so catch up.
       if (store.project && store.now() - store.last.items > 5000) store.refresh();
+      store.readTerminals().then(() => board.view === "wall" && store.readScreens());
     }
   }
   stdin.on("data", (data) => {

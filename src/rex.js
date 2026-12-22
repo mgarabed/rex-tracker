@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { safe, screenLines } from "./text.js";
 
 const READ = fileURLToPath(new URL("./read.lua", import.meta.url));
-const URGENCY = ["blocked", "working", "done", "idle"];
+const URGENCY = ["blocked", "error", "working", "done", "idle"];
 const STARTED_MS = 2000; // a command that can't start still opens a tab, so look at it a moment later
 
 const list = (v) => (Array.isArray(v) ? v : []); // Lua has one kind of table, so an empty list arrives as {}

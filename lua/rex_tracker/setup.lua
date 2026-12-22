@@ -4,6 +4,9 @@ local TERMINAL = "com.superlogical.terminal"
 local program = rex.fs.script_dir() .. "/../../bin/rex-tracker.js"
 
 return function(options)
+  for name in pairs(options or {}) do
+    if name ~= "node" then error("rex-tracker: " .. tostring(name) .. " isn't an option of setup. Settings are in ~/.config/rex-tracker/settings.json", 0) end
+  end
   local function layout(ctx)
     local at = ctx.block_id and rex.call(TERMINAL .. ".process", { session_id = ctx.session_id, block_id = ctx.block_id, args = {} })
     local folder = at and at.foreground and at.foreground.cwd

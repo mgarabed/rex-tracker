@@ -48,7 +48,8 @@ export function map(f, board, { x, w, top: first, bottom }) {
   const ends = new Map(); // where the lines to and from each box meet it
   for (const lane of layout.lanes) {
     const [first, last] = [Math.max(lane.x, board.mapX), Math.min(lane.x + lane.w, board.mapX + shown) - 1];
-    if (lane.folded) ends.set(lane.id, { column: lane.x, y: Y(lane.y) + 1 });
+    // Lines to an epic reach its first column, and lines from it start at its last.
+    ends.set(lane.id, { column: lane.x, last: lane.x + lane.w - 1, y: Y(lane.y) + (lane.folded ? 1 : 0.5) });
     if (first > last) continue;
     const at = Y(lane.y);
     const left = X(first) - 2;
@@ -66,16 +67,16 @@ export function map(f, board, { x, w, top: first, bottom }) {
     if (lane.folded && inside(at + 1, 1)) f.text(mark, at + 1, "folded", C.dim);
     f.hit(left, at, wide, 1, "fold", lane.id);
   }
-  for (const n of layout.nodes) ends.set(n.id, { column: n.x, y: Y(n.y) + 1 });
+  for (const n of layout.nodes) ends.set(n.id, { column: n.x, last: n.x, y: Y(n.y) + 1 });
 
   // ---- lines. Everything in the gap between two columns is one picture.
   const gaps = new Map();
   for (const { from, to } of layout.edges) {
     const [a, b] = [ends.get(from), ends.get(to)];
-    if (!a || !b || b.column <= a.column || !seen(a.column) || !seen(b.column)) continue;
+    if (!a || !b || b.column <= a.last || !seen(a.last) || !seen(b.column)) continue;
     const near = lit.has(from) && lit.has(to);
     // A line to a column further on would run behind other boxes, so only its two ends are drawn.
-    const parts = b.column === a.column + 1 ? [[a.column, a.y, b.y]] : [[a.column, a.y, null], [b.column - 1, null, b.y]];
+    const parts = b.column === a.last + 1 ? [[a.last, a.y, b.y]] : [[a.last, a.y, null], [b.column - 1, null, b.y]];
     for (const [c, ay, by] of parts) gaps.set(c, [...(gaps.get(c) ?? []), { ay, by, near }]);
   }
   for (const [c, lines] of gaps) {

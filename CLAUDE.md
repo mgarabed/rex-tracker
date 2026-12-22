@@ -15,8 +15,8 @@ The beads backlog is the maintainer's and isn't in the repo, so a fresh clone ha
 ## Backlog
 Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine only.
 - Find work with `bd ready`; read an item with `bd show <id>`; start one with `bd update <id> --status in_progress`.
-- Work in a git worktree on a branch named `<id>-<slug>`, beside this folder in `../rex-tracker-worktrees/`. Rename the
-  branch without the id before pushing it.
+- Work in a git worktree on a branch named `<id>-<slug>`, in `.worktrees/` inside this folder. Never commit straight to
+  `main`. Rename the branch without the id before pushing it.
 - File a new problem with `bd create "<problem>" -d "<why it matters, and what done looks like>"`.
 - Label what an item needs next: `build` (ready for an agent), `shape` (needs more thought) or `you` (needs a person).
 - Close with `bd close <id> --reason "<why>"` once the work is merged.

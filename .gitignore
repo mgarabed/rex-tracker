@@ -1,4 +1,5 @@
 .DS_Store
+/.worktrees/
 
 # The backlog is local. Only bd's own setup files may be committed, never items, exports or backups.
 /.beads/*

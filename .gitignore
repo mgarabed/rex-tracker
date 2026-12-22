@@ -1,0 +1,12 @@
+.DS_Store
+
+# The backlog is local. Only bd's own setup files may be committed, never items, exports or backups.
+/.beads/*
+!/.beads/.gitignore
+!/.beads/README.md
+!/.beads/config.yaml
+!/.beads/metadata.json
+.dolt/
+*.db
+*.gate.lock*
+.beads-credential-key

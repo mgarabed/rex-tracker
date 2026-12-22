@@ -1,0 +1,160 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DEFAULTS } from "../src/model.js";
+import { Rex, terminalsOf } from "../src/rex.js";
+import { Store } from "../src/store.js";
+
+const ITEMS = [
+  { id: "app-1", title: "One", status: "in_progress", updated_at: "a" }, { id: "app-2", title: "Two", status: "open", updated_at: "a" },
+];
+const ok = (stdout) => ({ code: 0, stdout: typeof stdout === "string" ? stdout : JSON.stringify(stdout), stderr: "" });
+const no = (stderr, over = {}) => ({ code: 1, stdout: "", stderr, ...over });
+const terminal = (over) => ({ block: "b1", window: "w1", session: "s", name: "app-1 One", active: false, cwd: "/r", records: {}, ...over });
+
+// A computer where every program answers from `says`: a value, or a function of the arguments.
+function computer(says = {}) {
+  const state = { calls: [], running: 0, most: 0, now: 1e6, terminals: [terminal({ block: "me", window: "w0", name: "Beads", active: true })] };
+  const answers = {
+    "git worktree": ok("worktree /r\nbranch refs/heads/main\n\nworktree /r/.worktrees/app-1-one\nbranch refs/heads/app-1-one\n"),
+    "git rev-list": ok("3\n"), "bd list": ok(ITEMS), "bd ready": ok([{ id: "app-2" }]), "bd show": ([, , id]) => ok([{ id, description: `About ${id}` }]),
+    "gh pr": ok([]), "rex do": () => ok({ terminals: state.terminals }), "rex window": ok({ window_id: "w9", block_ids: ["b9"] }), "rex focus": ok(""), ...says,
+  };
+  const run = async (command, args, options) => {
+    state.calls.push([command, ...args]);
+    const name = `${command} ${args.find((a) => !a.startsWith("--"))}`;
+    if (command === "bd") state.most = Math.max(state.most, ++state.running);
+    await new Promise((r) => setImmediate(r));
+    if (command === "bd") state.running--;
+    const answer = answers[name] ?? no(`no answer for ${name}`);
+    return typeof answer === "function" ? answer(args, options) : answer;
+  };
+  const rex = new Rex({ run, block: "me", wait: async () => {} });
+  const store = new Store({ run, rex, settings: () => ({ ...DEFAULTS }), now: () => state.now });
+  store.progress = () => store.items.filter((i) => i.status === "in_progress");
+  return Object.assign(state, { store, rex, answers, count: (name) => state.calls.filter((c) => c.join(" ").includes(name)).length });
+}
+
+test("open: finds the project from a worktree and reads it, without ever writing to beads", async () => {
+  const c = computer();
+  await c.store.open("/r/.worktrees/app-1-one/src");
+  assert.deepEqual(c.store.project, { main: "/r", name: "r" });
+  assert.equal(c.store.items.length, 2);
+  assert.deepEqual([...c.store.ahead], [["app-1-one", 3]]);
+  await c.store.readDetail(c.store.items[1]);
+  assert.equal(c.store.details.get("app-2").data.description, "About app-2");
+  for (const call of c.calls.filter(([name]) => name === "bd")) assert.equal(call[1], "--readonly");
+});
+
+test("bd runs one at a time, and a slow read doesn't pile up", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  await Promise.all([c.store.refresh(), c.store.refresh(), c.store.readDetail(c.store.items[0]), c.store.readDetail(c.store.items[1])]);
+  assert.equal(c.most, 1);
+  assert.equal(c.count("bd --readonly list"), 2);
+});
+
+test("a failed read keeps the last good items and says why, and the next good one clears it", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  for (const [answer, text] of [[no("warning: no role\n  Fix: set one\nError: database is locked\nmore"), /database is locked/], [ok("not json"), /what bd printed/], [no("", { code: 127, missing: true }), /Install beads/]]) {
+    c.answers["bd list"] = answer;
+    await c.store.refresh();
+    assert.match(c.store.problem.text, text);
+    assert.equal(c.store.items.length, 2);
+    assert.equal(c.store.loaded, true);
+  }
+  c.answers["bd list"] = ok(ITEMS);
+  await c.store.refresh();
+  assert.equal(c.store.problem, null);
+});
+
+test("an item's text is read once, again when it changes, and a failure isn't asked about over and over", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  const [item] = c.store.items;
+  await c.store.readDetail(item);
+  await c.store.readDetail(item);
+  assert.equal(c.count("bd --readonly show"), 1);
+  await c.store.readDetail({ ...item, updated: "b" });
+  assert.equal(c.count("bd --readonly show"), 2);
+  c.answers["bd show"] = no("Error: gone");
+  for (let i = 0; i < 3; i++) await c.store.readDetail({ ...item, updated: "c" });
+  assert.equal(c.count("bd --readonly show"), 3);
+  assert.match(c.store.details.get(item.id).error, /gone/);
+  c.now += 10000;
+  await c.store.readDetail({ ...item, updated: "c" });
+  assert.equal(c.count("bd --readonly show"), 4);
+});
+
+test("tick: reads what is due, and less often while the board's tab isn't showing", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  const reads = async (ms) => {
+    const before = c.count("bd --readonly list");
+    c.now += ms;
+    c.store.tick();
+    await new Promise((r) => setTimeout(r, 20));
+    return c.count("bd --readonly list") - before;
+  };
+  assert.deepEqual([await reads(5000), await reads(5000)], [0, 1]);
+  c.terminals[0].active = false;
+  await c.store.readTerminals();
+  assert.deepEqual([await reads(20000), await reads(30000)], [0, 1]);
+});
+
+test("no git, no gh and no Rex: beads alone still works", async () => {
+  const c = computer({ "git worktree": no("not a git repository"), "gh pr": no("", { missing: true }), "rex do": no("", { missing: true }) });
+  await c.store.open("/r");
+  assert.equal(c.store.project.main, "/r");
+  assert.equal(c.store.items.length, 2);
+  assert.deepEqual([c.store.pulls, c.store.panes, c.store.hidden], [[], [], false]);
+  assert.match(await c.store.start({ id: "app-2", name: "app-2 Two", folder: "/r", argv: ["agent"] }), /isn't running in Rex/);
+});
+
+test("Rex: the most urgent agent of a terminal, tabs nobody named, and not the board itself", () => {
+  const t = terminalsOf([
+    terminal({ block: "me", window: "w0" }),
+    terminal({ records: [{ state: "idle" }, { state: "blocked", updated_at: "2026-01-01T00:00:00Z" }, { state: "odd" }] }),
+    terminal({ block: "b2", window: "w2", name: "Window 1ff06d9a" }),
+  ], "me");
+  assert.equal(t.self.window, "w0");
+  assert.deepEqual(t.panes.map((p) => p.pane), ["b1", "b2"]);
+  assert.deepEqual(t.agents, [{ pane: "b1", status: "blocked", since: Date.parse("2026-01-01T00:00:00Z") }]);
+  assert.deepEqual(t.spaces[0].tabs.map((x) => x.named), [true, false]);
+  assert.deepEqual(terminalsOf({}, "me").panes, []); // Lua's empty list
+});
+
+const plan = { id: "app-2", name: "app-2 Two\x1b[2J", folder: "/r", argv: ["agent", "--x", "it's; $(rm) `all`"] };
+
+test("build: opens a background tab with the arguments as they are, once", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  c.terminals.push(terminal({ block: "b9", window: "w9", name: "something else" }));
+  assert.equal(await c.store.start(plan), null);
+  const call = c.calls.find((x) => x[1] === "window");
+  assert.deepEqual(call, ["rex", "window", "new", "app-2 Two", "-s", "s", "-c", "/r", "--focus=false", "--json", "--", ...plan.argv]);
+  assert.match(await c.store.start(plan), /a moment ago/);
+  c.now += 120000;
+  assert.equal(await c.store.start(plan), null);
+});
+
+test("build: says why nothing started, closes the tab that failed, and can be tried again", async () => {
+  const c = computer();
+  await c.store.open("/r");
+  assert.match(await c.store.start(plan), /ended straight away/);
+  c.terminals.push(terminal({ block: "b9", window: "w9", exit: { exit_code: 127 } }));
+  c.answers["rex do"] = (args) => ok(args.join(" ").includes("screens") ? { screens: [{ block: "b9", text: "\nagent: \x1b[31mnot found\n\n" }] } : { terminals: c.terminals });
+  assert.equal(await c.store.start(plan), "agent: not found");
+  assert.deepEqual(c.calls.filter((x) => x[2] === "close"), [["rex", "window", "close", "w9", "-s", "s"]]);
+  c.answers["rex window"] = no("Error: no such folder\n");
+  assert.equal(await c.store.start(plan), "Error: no such folder");
+});
+
+test("go: says when the tab is in another session or has closed", async () => {
+  const c = computer();
+  const at = { block: "b1", session: "s", sessionName: "work" };
+  assert.equal(await c.rex.go(at, "s"), null);
+  assert.match((await c.rex.go(at, "other")).text, /another session, work/);
+  c.answers["rex focus"] = no("not found");
+  assert.equal((await c.rex.go(at, "s")).bad, true);
+});

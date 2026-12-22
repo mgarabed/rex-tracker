@@ -1,26 +1,28 @@
--- For init.lua: require("rex_tracker.setup")(settings). Adds the block and two actions to the command palette.
-local BLOCK = "rex-tracker.beads.board"
+-- For init.lua: require("rex_tracker.setup"){}. Adds two actions to the command palette that open the board on the
+-- project of the pane you are in. `node` can be the full path of Node, for when Rex doesn't find it.
+local TERMINAL = "com.superlogical.terminal"
+local program = rex.fs.script_dir() .. "/../../bin/rex-tracker.js"
 
-local function layout(ctx)
-  local at = ctx.block_id and rex.call("com.superlogical.terminal.process", { session_id = ctx.session_id, block_id = ctx.block_id, args = {} })
-  local folder = at and at.foreground and at.foreground.cwd -- nil when the pane isn't a terminal; the board then looks around it
-  return rex.layout.block{ flavor = BLOCK, options = { dir = folder } }
-end
-
-return function(settings)
-  rex.plugin{ name = "rex-tracker", module = "rex_tracker.board", settings = settings or {} }
-  rex.action{
-    name = "beads_board", title = "Beads Board Beside This Pane", category = "Beads", keywords = "tracker items issues tasks",
-    run = function(ctx)
-      local ok, err = rex.session.new_split{ anchor_id = ctx.block_id, direction = "horizontal", side = "after", ratio = 0.6, focus = true, layout = layout(ctx) }
-      if not ok then error(err, 0) end
-    end,
-  }
-  rex.action{
-    name = "beads_board_tab", title = "Beads Board in a New Tab", category = "Beads", keywords = "tracker items issues tasks",
-    run = function(ctx)
-      local ok, err = rex.session.new_window{ window_label = "Beads", focus = true, layout = layout(ctx) }
-      if not ok then error(err, 0) end
-    end,
-  }
+return function(options)
+  local function layout(ctx)
+    local at = ctx.block_id and rex.call(TERMINAL .. ".process", { session_id = ctx.session_id, block_id = ctx.block_id, args = {} })
+    local folder = at and at.foreground and at.foreground.cwd
+    if not folder then error("Open the board from a terminal in your project.", 0) end
+    return rex.layout.block{ flavor = TERMINAL .. ".shell", options = { command = { options and options.node or "node", program, folder }, cwd = folder } }
+  end
+  local function action(name, title, open)
+    rex.action{
+      name = name, title = title, category = "Beads", keywords = "tracker items issues tasks",
+      run = function(ctx)
+        local ok, err = open(ctx)
+        if not ok then error(err, 0) end
+      end,
+    }
+  end
+  action("beads_board", "Beads Board Beside This Pane", function(ctx)
+    return rex.session.new_split{ anchor_id = ctx.block_id, direction = "horizontal", side = "after", ratio = 0.6, focus = true, layout = layout(ctx) }
+  end)
+  action("beads_board_tab", "Beads Board in a New Tab", function(ctx)
+    return rex.session.new_window{ window_label = "Beads", focus = true, layout = layout(ctx) }
+  end)
 end

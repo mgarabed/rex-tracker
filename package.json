@@ -1,0 +1,11 @@
+{
+  "name": "rex-tracker",
+  "version": "0.1.0",
+  "description": "A beads board for the Rex terminal",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": { "rex-tracker": "bin/rex-tracker.js" },
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" }
+}

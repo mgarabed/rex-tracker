@@ -1,0 +1,197 @@
+// The board in a terminal: joins the store, the board's state and the screen, and answers keys, clicks and resizes.
+import { spawn } from "node:child_process";
+import { Board } from "./board.js";
+import { ASK_CELL, ASK_COLORS, Input } from "./input.js";
+import { Screen } from "./screen.js";
+import { theme } from "./theme.js";
+import { draw } from "./view.js";
+
+const SPIN_MS = 100;
+const NOTE_MS = 5000;
+const PAUSE_MS = 150; // how long the selection rests on an item before its text is read
+const SETTLED_MS = 150; // how long after the last resize everything is drawn again
+const ANSWER_MS = 300; // how long the terminal has to say what its cells and colours are
+
+const DEMO = "This is the demo, so there is nothing to open.";
+
+// The other screen, no cursor, mouse, focus reports and marked pastes.
+const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
+const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+
+// Hands something to a program of the computer's own.
+function hand(command, args, input) {
+  const child = spawn(command, args, { stdio: [input === undefined ? "ignore" : "pipe", "ignore", "ignore"] });
+  child.on("error", () => {});
+  child.stdin?.on("error", () => {});
+  child.stdin?.end(input);
+}
+
+export function start({ store, rex = null, view = "list", log = () => {}, stdin = process.stdin, stdout = process.stdout }) {
+  const mac = process.platform === "darwin";
+  const input = new Input();
+  const screen = new Screen((s) => stdout.write(s));
+  const found = {}; // the terminal's colours
+  let look = { cw: 16, ch: 34, colors: theme() };
+  let [frame, spin, wanted, blocked, ready, over] = [null, 0, false, false, false, false];
+  let [settling, resting, noting, held] = [];
+
+  // ---- drawing: at most one frame at a time, and none while the terminal is still busy with the last
+
+  function paint(quiet = false) {
+    wanted = false;
+    if (over || !ready || !stdout.columns || !stdout.rows) return;
+    if (blocked) return void (wanted = true);
+    const from = performance.now();
+    frame = draw(board, stdout.columns, stdout.rows, { ...look, spin });
+    const size = screen.draw(frame);
+    blocked = stdout.writableNeedDrain;
+    if (!quiet) log(`${board.view} ${frame.W}x${frame.H} ${(performance.now() - from).toFixed(1)} ms, ${size} bytes, ${screen.images.size} pictures, ${(screen.bytes / 1e6).toFixed(1)} MB, ${screen.retries} sent again`);
+  }
+  function soon() {
+    if (wanted) return;
+    wanted = true;
+    setImmediate(paint);
+  }
+  stdout.on("drain", () => {
+    blocked = false;
+    if (wanted) paint();
+  });
+
+  // ---- doing
+
+  function say(text, bad) {
+    board.say(text, bad);
+    soon();
+  }
+  const act = {
+    async start(plan) {
+      board.started(plan, await store.start(plan));
+      after();
+    },
+    async go(_item, work) {
+      if (store.demo) return say(DEMO);
+      const terminal = store.terminals.get(work.pane.pane);
+      const said = terminal ? await rex.go(terminal, store.self?.session) : { text: "That tab has closed.", bad: true };
+      if (said) say(said.text, said.bad);
+      store.readTerminals();
+    },
+    pull(_item, work) {
+      if (store.demo) return say(DEMO);
+      hand(mac ? "open" : "xdg-open", [work.pull.key]); // the address as model.js rebuilt it
+    },
+    copy(text) {
+      if (mac) hand("pbcopy", [], text);
+      else stdout.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
+      say("Copied.");
+    },
+    refresh: () => Promise.all([store.refresh(), store.readTerminals()]).then(() => !store.problem && say("Up to date.")),
+  };
+  const board = new Board(store, act);
+  if (view !== "list") board.show(view);
+  store.progress = () => {
+    board.update();
+    return board.sections.progress;
+  };
+  store.changed = () => {
+    board.update();
+    after();
+  };
+
+  // After anything that can change the selection or what is on the screen.
+  function after() {
+    clearTimeout(resting);
+    if (board.item && (board.wide || board.reading)) resting = setTimeout(() => board.item && store.readDetail(board.item), PAUSE_MS);
+    if (board.note !== noted) {
+      noted = board.note;
+      clearTimeout(noting);
+      if (noted) noting = setTimeout(() => say(null), NOTE_MS);
+    }
+    if (board.view === "wall" && last !== "wall") store.readScreens();
+    last = board.view;
+    soon();
+  }
+  let [noted, last] = [null, "list"];
+
+  // ---- input
+
+  function handle(e) {
+    if (e.key === "interrupt") return stop();
+    if (e.key) return board.key(e.key) === "quit" ? stop() : after();
+    if (e.paste !== undefined) return board.paste(e.paste), after();
+    if (e.wheel) return board.wheel(e.wheel, e.x), soon();
+    if (e.click) {
+      const what = frame?.at(e.x, e.y);
+      if (what) board.click(what), after();
+    } else if (e.image) {
+      if (screen.reply(e.image, e.ok)) soon();
+    } else if (e.color) {
+      found[e.color] = e.value;
+      look = { ...look, colors: theme(found) };
+      soon();
+    } else if (e.cell?.cw && e.cell.ch) {
+      let { cw, ch } = e.cell;
+      while (ch < 26) [cw, ch] = [cw * 2, ch * 2]; // some terminals give half of a sharp screen's pixels
+      look = { ...look, cw, ch };
+      ready = true;
+      soon();
+    } else if (e.focus) {
+      stdout.write(ASK_COLORS); // the theme may have changed
+      if (store.project && store.now() - store.last.items > 5000) store.refresh();
+    }
+  }
+  stdin.on("data", (data) => {
+    clearTimeout(held);
+    input.feed(data).forEach(handle);
+    held = setTimeout(() => input.flush().forEach(handle), 40);
+  });
+
+  // While a pane is being resized each size is drawn. Once it stops, everything is sent again to be sure.
+  stdout.on("resize", () => {
+    stdout.write(ASK_CELL);
+    screen.reset();
+    soon();
+    clearTimeout(settling);
+    settling = setTimeout(() => {
+      screen.reset();
+      after();
+    }, SETTLED_MS);
+  });
+
+  // ---- starting and stopping
+
+  const timers = [
+    setInterval(() => store.tick?.(board.view === "wall" && !board.covered), 1000),
+    setInterval(() => {
+      if (!frame?.animated || store.hidden || wanted || blocked) return;
+      spin++;
+      paint(true);
+    }, SPIN_MS),
+    setInterval(soon, 60000), // "3m" becomes "4m"
+  ];
+  function stop(error) {
+    if (over) return;
+    over = true;
+    timers.forEach(clearInterval);
+    const done = () => {
+      if (error) console.error(error);
+      process.exit(error ? 1 : 0);
+    };
+    stdout.write(END, done);
+    setTimeout(done, 500); // the terminal may be gone
+  }
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop());
+  process.on("uncaughtException", stop);
+  process.on("unhandledRejection", stop);
+  stdin.on("end", () => stop());
+  stdin.on("error", () => stop());
+  stdout.on("error", () => process.exit(0));
+
+  stdin.setEncoding("utf8");
+  stdin.setRawMode?.(true);
+  stdout.write(START + ASK_COLORS + ASK_CELL);
+  setTimeout(() => {
+    ready = true;
+    after();
+  }, ANSWER_MS);
+  return { board, screen, stop };
+}

@@ -1,0 +1,33 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Input } from "../src/input.js";
+
+const all = (...pieces) => {
+  const input = new Input();
+  return pieces.flatMap((p) => input.feed(p));
+};
+
+test("several keys in one piece, and one key in several", () => {
+  assert.deepEqual(all("j\x1b[Bk\r").map((e) => e.key), ["j", "down", "k", "enter"]);
+  assert.deepEqual(all("\x1b", "[", "A", "x").map((e) => e.key), ["up", "x"]);
+  assert.deepEqual(all("日👍").map((e) => e.key), ["日", "👍"]);
+});
+
+test("a lone escape is the key once nothing follows it", () => {
+  const input = new Input();
+  assert.deepEqual(input.feed("\x1b"), []);
+  assert.deepEqual(input.flush(), [{ key: "esc" }]);
+  assert.deepEqual(input.flush(), []);
+});
+
+test("answers from the terminal are never read as keys", () => {
+  assert.deepEqual(all("\x1b_Gi=7,p=9;OK\x1b\\\x1b_Gi=8;ENOENT:gone\x1b\\"), [{ image: 7, ok: true }, { image: 8, ok: false }]);
+  assert.deepEqual(all("\x1b]11;rgb:1f1f/2323/2929\x1b", "\\\x1b]4;1;rgb:e0/6c/75\x07\x1b]4;9;rgb:00/00/00\x07"),
+    [{ color: "bg", value: "#1f2329" }, { color: "red", value: "#e06c75" }]);
+  assert.deepEqual(all("\x1b[6;34;16t\x1b[I\x1b[O\x1b[?62c"), [{ cell: { cw: 16, ch: 34 } }, { focus: true }, { focus: false }]);
+});
+
+test("mouse and paste", () => {
+  assert.deepEqual(all("\x1b[<0;3;5M\x1b[<0;3;5m\x1b[<65;1;1M\x1b[<2;1;1M"), [{ click: true, x: 2, y: 4 }, { wheel: 1, x: 0, y: 0 }]);
+  assert.deepEqual(all("\x1b[200~b\r", "q\x1b[201~j"), [{ paste: "b\rq" }, { key: "j" }]);
+});

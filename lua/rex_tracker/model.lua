@@ -76,7 +76,7 @@ function M.parse_items(rows)
       out[#out + 1] = {
         id = r.id, title = tostring(r.title or ""), type = tostring(r.issue_type or "task"),
         priority = type(r.priority) == "number" and r.priority or 2, status = tostring(r.status or "open"),
-        labels = labels, parent = parent, blockers = blockers, created = r.created_at, closed = r.closed_at, link = link_of(r),
+        labels = labels, parent = parent, blockers = blockers, created = r.created_at, updated = r.updated_at, closed = r.closed_at, link = link_of(r),
       }
     end
   end

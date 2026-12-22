@@ -25,7 +25,8 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 ## Code
 - `lua/rex_tracker/model.lua`, `pulls.lua`, `text.lua` and `view.lua` are plain data in, plain data out, and tested.
 - `board.lua` and `store.lua` are the only files that use Rex's block API. It is experimental and undocumented, so keep it there.
-- A block runs one callback at a time. `rex.exec` holds up its keys until the command ends, so commands go through `runner.lua`.
+- A block runs one callback at a time, and `rex.exec` holds up its keys until the command ends. Other blocks carry on. So bd,
+  git and gh run in hidden helper blocks (`store.lua`), never in a board's own callbacks.
 - Start commands as a list of arguments, never as a shell string. Pass anything printed through `text.clean`.
 
 ## Checks

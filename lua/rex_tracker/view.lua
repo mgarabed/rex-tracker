@@ -134,7 +134,7 @@ function M.detail_lines(s, width)
   if w and w.tab and w.tab.message and w.tab.message ~= "" then
     for n, l in ipairs(rex.text.wrap(text.line(w.tab.message), math.max(1, inner - 11))) do if n <= 3 then add(mine, { { (" "):rep(11) }, { l } }) end end
   end
-  if w and w.tab then add(mine, text.compose(inner, { { "Tab        ", "dim" }, { text.line(w.tab.label) .. (w.tab.here and "" or "  in " .. text.line(w.tab.session_label or "another session")), "key" } }), { hit = { kind = "go", key = i.id } }) end
+  if w and w.tab then add(mine, text.compose(inner, { { "Tab        ", "dim" }, { (model.named(w.tab.label) and text.line(w.tab.label) or "unnamed") .. (w.tab.here and "" or "  in " .. text.line(w.tab.session_label or "another session")), "key" } }), { hit = { kind = "go", key = i.id } }) end
   if w and w.tree then add(mine, text.compose(inner, { { "Worktree   ", "dim" }, { text.line(w.tree.branch or w.tree.path) }, { w.ahead > 0 and ("  %d commit%s"):format(w.ahead, w.ahead == 1 and "" or "s") or "", "dim", opt = true } })) end
   if w and w.pull then add(mine, text.compose(inner, { { "Pull       ", "dim" }, { w.pull.url, "link" }, { "  " .. w.pull.state .. (w.pull.checks and ", checks " .. w.pull.checks or ""), "dim", opt = true } }))
   elseif i.link then add(mine, text.compose(inner, { { "Pull       ", "dim" }, { i.link, "link" } })) end
@@ -161,7 +161,7 @@ end
 
 -- ---- build
 
--- s.plan is model.build_plan's; s.failed is why the agent didn't start
+-- s.plan is model.build_plan's; s.note is a reason to think twice; s.failed is why the agent didn't start
 function M.build_lines(s, width)
   local p, out, inner = s.plan, {}, math.max(1, width - 1)
   local function put(line) table.insert(line, 1, { " " }); add(out, line) end
@@ -185,6 +185,7 @@ function M.build_lines(s, width)
   end
   put{ { "Build " .. p.id, "bold" } }
   for _, l in ipairs(rex.text.wrap(text.line(s.title or ""), inner)) do put{ { l } } end
+  if s.note then for _, l in ipairs(rex.text.wrap(text.line(s.note), inner)) do put{ { l, "you" } } end end
   put{}
   put{ { "Starts in a new background tab, in", "dim" } }
   words(p.folder)

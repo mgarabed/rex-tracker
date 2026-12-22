@@ -3,63 +3,63 @@
 A [beads](https://github.com/gastownhall/beads) board for the [Rex](https://www.superlogical.com/rex) terminal. It shows
 what is being worked on, what is ready and what is waiting, in a pane next to the agents doing the work.
 
-```
- shop                                                                            1 needs you
-
- In progress  1                            │ Sign in with a passkey
-▌! app-11  Sign in with a passkey          │ app-11 · feature · P1 · in progress · build
-▌  Needs you 2m                       ●●○○ │
-                                           │ State      ! Needs you 2m  ●●○○
- Ready  3                                  │            approve Bash: npm test
-   app-14  Cart total is wrong…  build  P0 │ Tab        app-11 Sign in with a passkey
-   app-13  Choose the wording f…  you  P1  │ Worktree   app-11-passkey  1 commit
-   app-15  Speed up product s…  shape  P3  │ Unblocks   app-12  Offer a passkey after sign-in
-```
+![The list: a chart of open and closed items over the items in progress and ready, with the selected item beside them](docs/list.png)
 
 - **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then ready,
-  waiting and later items. `/` filters them by id or title.
-- **Item.** Its text, tab, worktree and pull request, what it waits on and what it unblocks. From 88 columns it is beside
-  the list.
+  waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
+- **Map.** Open items that depend on each other, in columns by how many steps they are from being able to start. Epics are
+  boxes that fold. The selected item's whole path is lit.
+- **Wall.** The live screen of every item in progress, with the ones that need you first.
 - **Build.** Starts an agent on an item in a new background tab, after showing you the command.
-- **Wall.** The current screen of every item with a tab, with the ones that need you first.
 
-It is text in your terminal's own colours, and works from about 44 columns up. It never changes your items.
+![The map: items in columns, joined by lines](docs/map.png)
+![The wall: tiles with the live screen of each agent](docs/wall.png)
+
+<img src="docs/narrow.png" width="384" alt="One item in a narrow pane">
+
+It works from 40 columns up, in your terminal's own colours. It never changes your items. The pictures here show a made-up
+project: `rex-tracker --demo` opens it.
 
 ## Install
 
-You need Rex Server 1.1 or later, which is a preview release for now, and `bd` on your PATH. `git` adds worktrees, and `gh`
-adds pull requests and checks; both are optional. Blocks written in Lua are an experimental part of Rex, so an update to
-Rex can break the board.
+You need Rex, Node 22 or later, and `bd` on your PATH. `git` adds worktrees, and `gh` adds pull requests and checks; both
+are optional. There is nothing else to install.
 
 ```sh
 git clone https://github.com/mgarabed/rex-tracker ~/.config/rex/rex-tracker
 ```
 
-Add this to `~/.config/rex/init.lua`, then run `rex config reload`:
+To open the board from the command palette, add this to `~/.config/rex/init.lua` and run `rex config reload`:
 
 ```lua
 package.path = os.getenv("HOME") .. "/.config/rex/rex-tracker/lua/?.lua;" .. package.path
 require("rex_tracker.setup"){}
 ```
 
-## Open a board
+Then choose **Beads Board Beside This Pane** or **Beads Board in a New Tab** from a pane in your project. If Rex can't find
+Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
 
-From a pane in your project, open the command palette and choose **Beads Board Beside This Pane** or **Beads Board in a
-New Tab**.
+Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-tracker.js [FOLDER] [--view list|map|wall]`.
+
+## Keys
 
 | Key | Does |
 |---|---|
-| `↑` `↓` or `j` `k` | Move, or scroll an open item |
-| `↵` | Open the item; on the wall, go to its tab |
-| `b` | Build |
+| `↑` `↓` or `j` `k` | Move. On the map, `←` `→` go between columns |
+| `↵` | Open the item |
+| `esc` | Back |
+| `1` `2` `3`, `⇥` | List, map, wall, or the next one |
+| `space`, `page up` | Scroll the item |
+| `/` | Filter the list by id or title |
+| `b` | Build. `↵` then runs the command shown |
 | `g` | Go to the item's tab |
-| `w` | Wall |
-| `/` | Filter |
-| `c` | Copy the item's id |
+| `o` | Open its pull request in the browser |
+| `y` | Copy its id |
+| `f` | On the map: fold or unfold an epic |
 | `r` | Refresh |
-| `esc` or `q` | Back |
+| `q` | Back, then quit |
 
-A click selects an item and a second click opens it.
+The mouse works too: click an item, a button or a view, and scroll with the wheel.
 
 ## How it finds an item's agent
 
@@ -70,10 +70,11 @@ The board keeps no record of tabs. It compares what Rex, git and beads report:
 - Before there is a worktree, a tab in the project belongs to the item its name mentions. Build names its tabs this way.
 - A tab left in a removed worktree still belongs to a closed item when its folder's path contains the item's id.
 
-The four dots on each item in progress are worktree, commits, pull request and checks.
-
 An agent's state is what it tells Rex. "Needs you" means it has asked for permission or an answer. "Finished" means it
 ended its turn, not that anyone has read it.
+
+The four dots are worktree, commits, pull request and checks. A filled dot is done, or failed when it is red. A ring is
+running or still to come.
 
 ## How it finds an item's pull request
 
@@ -91,42 +92,50 @@ thought) or `you` (needs a person).
 
 ## Settings
 
-Pass them to `setup`. Every one is optional; these are the defaults:
+They go in `~/.config/rex-tracker/settings.json`. Every one is optional, and these are the defaults:
 
-```lua
-require("rex_tracker.setup"){
-  command = "claude",     -- the agent, with any arguments
-  prompt = "Work on beads item {id}. …", -- its last argument; {id} and {title} are filled in
-  target = "tab",         -- or "copy", to copy the command instead of starting it
-  confirm = true,         -- show the command before starting it
-  github = true,          -- look up pull requests
-  labels = { build = "build", shape = "shape", you = "you" },
-  projects = {            -- the same settings for one project, by the folder of its main checkout
-    ["~/src/shop"] = { command = "claude --model opus" },
-  },
+```json
+{
+  "command": "claude",
+  "prompt": "Work on beads item {id}. Run `bd show {id}` to read it, then work in a git worktree on a branch that starts with {id}.",
+  "target": "tab",
+  "confirm": true,
+  "github": true,
+  "labels": { "build": "build", "shape": "shape", "you": "you" },
+  "projects": {}
 }
 ```
+
+- `command` is the agent, with any arguments. `prompt` is its last argument, with `{id}` and `{title}` filled in.
+- `target` is `tab`, or `copy` to be shown the command instead of starting it.
+- `confirm` shows the command before starting it.
+- `projects` holds the same settings for one project, by the folder of its main checkout:
+  `{ "~/src/shop": { "command": "claude --model opus" } }`.
+
+Open boards read the file when they start.
 
 ## What it runs
 
 | Command | When |
 |---|---|
-| `bd --readonly list`, `ready` | Every 10 seconds, or every minute while no board on the project is showing |
+| `bd --readonly list`, `ready` | Every 10 seconds |
 | `bd --readonly show` | When you select an item, and when it changes |
 | `git worktree list`, `git rev-list --count` | With each read of the items |
+| `rex do` with `src/read.lua` | Every 2 seconds: the folder and agent state of every terminal. On the wall, also the screens of the tabs it shows |
 | `gh pr list` | Every minute while something is in progress; merged ones at most every 5 minutes, or when an open one goes |
 | `gh pr view` | For a `pr_url` that isn't in those lists, on github.com or the project's own site only |
-| Your agent's command | When you build |
+| `rex window new`, with your agent's command | When you build. If it couldn't start, its tab is closed and its error is shown |
 
-`bd --readonly` doesn't change items, but bd still updates files of its own in `.beads`. The board also reads the folder
-and state of every terminal in Rex, and on the wall the screens of the tabs it shows. A tab whose agent couldn't start is
-closed, and its error is shown on the board.
+While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
+still updates files of its own in `.beads`. Nothing is sent anywhere except by `gh`.
 
-Commands run in two hidden Rex blocks, so the board never waits for them. They close about 20 seconds after the last board.
-Nothing is sent anywhere except by `gh`.
+## Limits
+
+- A board can't make Rex switch to another session. Going to a tab in one makes it the active tab there, and says so.
+- It needs a terminal with Kitty graphics, and is only tested in Rex (Server 1.1.0-preview.2) on a Mac.
 
 ## Development
 
-`rex do test/run.lua` runs the tests. `CLAUDE.md` has the conventions.
+`node --test` runs the tests. `CLAUDE.md` has the conventions.
 
 MIT licensed.

@@ -1,11 +1,12 @@
 # rex-tracker
 
-A beads board for the Rex terminal, as a native Rex block written in Lua. `README.md` says what it does and what it runs.
+A beads board for the Rex terminal: a Node program, without dependencies, that draws with text and Kitty graphics.
+`README.md` says what it does and what it runs.
 
 ## This repository is public
 Everything committed here can be read by anyone: code, comments, tests, screenshots and commit messages.
 - No private project names, home folders, addresses or real backlog text. Made-up ids look like `app-12`.
-- Leave this project's own item ids out of files and commit messages. `test/privacy_test.lua` checks for them.
+- Leave this project's own item ids out of files and commit messages. `test/privacy.test.js` checks for them.
 
 ## Contributing
 The beads backlog is the maintainer's and isn't in the repo, so a fresh clone has no items.
@@ -23,11 +24,18 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 - Never run `bd dolt remote add`, `bd dolt push`, `bd sync` or `bd export`: they can publish the backlog.
 
 ## Code
-- `lua/rex_tracker/model.lua`, `pulls.lua`, `text.lua` and `view.lua` are plain data in, plain data out, and tested.
-- `board.lua` and `store.lua` are the only files that use Rex's block API. It is experimental and undocumented, so keep it there.
-- A block runs one callback at a time, and `rex.exec` holds up its keys until the command ends. Other blocks carry on. So bd,
-  git and gh run in hidden helper blocks (`store.lua`), never in a board's own callbacks.
-- Start commands as a list of arguments, never as a shell string. Pass anything printed through `text.clean`.
+- Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it. `board.js`
+  holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it on a `frame.js`,
+  and `screen.js` sends that to the terminal. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
+- `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
+- Keys only reach what is drawn: `Board.stops()` is the one list of what can be selected in each view.
+- Start commands as a list of arguments, never as a shell string. Text from outside goes through `text.js`'s `safe`; `frame.js`
+  and `screen.js` do that for everything they draw.
+- Never clear the screen: in Rex that destroys every picture. The top of `screen.js` has the rest of what was measured.
+- A picture's key must name everything that changes how it looks.
+- The look follows herdr-tracker: flat rows and thin lines, with colour only for what something means.
+- Rex is documented. Use its docs and changelog, not its binaries.
 
 ## Checks
-`rex do test/run.lua` must pass before work is done. It needs Rex 1.1 or later.
+`node --test` must pass before work is done. `node scripts/preview.js 156x68 "down enter" out.html` draws the demo without a
+terminal. `REX_TRACKER_LOG=FILE` writes a line about each frame.

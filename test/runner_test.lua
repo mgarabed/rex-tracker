@@ -11,7 +11,7 @@ return function(test, t)
     r:run({ "pwd" }, "/no/such/folder", keep("folder"))
     r:run({ "a\nb" }, "/", keep("break"))
     t.eq(got["break"], "A command can't hold a line break.")
-    local out = rex.exec({ "sh", rex.fs.script_dir() .. "/../lua/rex_tracker/runner.sh" }, { stdin = sent, timeout = 10 })
+    local out = rex.exec({ "sh", "-c", Runner.SCRIPT }, { stdin = sent, timeout = 10 })
     for i = 1, #out.stdout, 7 do r:feed(out.stdout:sub(i, i + 6)) end
     t.eq(got.words, { code = 0, stdout = "[$(echo no) `echo no` 'q' \"d\" ; * \\n][][-n  two ]", stderr = "" })
     t.eq(got.fails, { code = 3, stdout = "out\n", stderr = "bad\n" })

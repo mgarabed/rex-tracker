@@ -11,13 +11,15 @@ const SPIN_MS = 100;
 const NOTE_MS = 5000;
 const PAUSE_MS = 150; // how long the selection rests on an item before its text is read
 const SETTLED_MS = 150; // how long after the last resize everything is drawn again
+const TAP_MS = 110; // the least a click shows as pressed before it does something
+const STILL_MS = 3000; // a terminal doesn't say that the pointer has left, so a still one stops lighting things
 const ANSWER_MS = 300; // how long the terminal has to say what its cells and colours are
 
 const DEMO = "This is the demo, so there is nothing to open.";
 
-// The other screen, no cursor, mouse with drags, focus reports and marked pastes.
-const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
-const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+// The other screen, no cursor, mouse with every move, focus reports and marked pastes.
+const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
+const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b]22;default\x1b\\\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
 
 // Hands something to a program of the computer's own.
 function hand(command, args, input) {
@@ -35,7 +37,9 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
   const found = {}; // the terminal's colours
   let look = { cw: 16, ch: 34, colors: theme() };
   let [frame, spin, wanted, blocked, ready, over] = [null, 0, false, false, false, false];
-  let [settling, resting, noting, held] = [];
+  let [settling, resting, noting, held, still] = [];
+  let tap = null; // a click that is being shown before it is done: { what, timer }
+  let [pressedAt, over22] = [0, false];
 
   // ---- drawing: at most one frame at a time, and none while the terminal is still busy with the last
 
@@ -46,6 +50,9 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     const from = performance.now();
     frame = draw(board, stdout.columns, stdout.rows, { ...look, spin });
     if (pointer.mark) show(frame, pointer.mark);
+    const hot = lit();
+    if (hot) frame.glow(hot.hit, hot.pressed);
+    if (Boolean(hot) !== over22) stdout.write(`\x1b]22;${(over22 = Boolean(hot)) ? "pointer" : "default"}\x1b\\`);
     const size = screen.draw(frame);
     blocked = stdout.writableNeedDrain;
     if (!quiet) log(`${board.view} ${frame.W}x${frame.H} ${(performance.now() - from).toFixed(1)} ms, ${size} bytes, ${screen.images.size} pictures, ${(screen.bytes / 1e6).toFixed(1)} MB, ${screen.retries} sent again`);
@@ -117,21 +124,47 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
 
   // ---- input
 
+  // What is lit: nothing while a build is starting, because clicks do nothing then.
+  const lit = () => (board.panel?.starting ? null : pointer.hot(frame));
+
+  function leave() {
+    clearTimeout(still);
+    if (pointer.at) pointer.at = null, soon();
+  }
+  function tapDone() {
+    if (!tap) return;
+    const { what, timer } = tap;
+    clearTimeout(timer);
+    tap = pointer.tapped = null;
+    board.click(what);
+    after();
+  }
+
   function point({ mouse, x, y }) {
     if (!frame) return;
-    if (mouse === "press") return pointer.press(frame, x, y), soon();
+    clearTimeout(still);
+    still = setTimeout(leave, STILL_MS);
+    if (mouse === "move") {
+      const was = lit()?.hit;
+      pointer.at = { x, y };
+      return void (lit()?.hit !== was && soon());
+    }
+    if (mouse === "press") return (pressedAt = Date.now()), pointer.press(frame, x, y), soon();
+    pointer.at = { x, y };
     if (mouse === "drag") return pointer.drag(frame, x, y), soon();
     const { click, text } = pointer.release(frame) ?? {};
-    if (click) board.click(click);
+    if (click) tap = { what: click, timer: setTimeout(tapDone, Math.max(0, TAP_MS - (Date.now() - pressedAt))) };
     if (text) act.copy(text);
     after();
   }
 
   function handle(e) {
     if (e.key === "interrupt") return stop();
+    if (tap && (e.key || e.wheel || e.paste !== undefined || e.mouse === "press")) tapDone(), paint();
     if (e.mouse) return point(e);
     if (e.key || e.wheel) {
       const had = pointer.clear();
+      if (e.key) leave();
       if (had && e.key === "esc") return board.say(null), after(); // it only takes the selection away
     }
     if (e.key) return board.key(e.key) === "quit" ? stop() : after();
@@ -149,7 +182,8 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
       look = { ...look, cw, ch };
       ready = true;
       soon();
-    } else if (e.focus) {
+    } else if (e.focus === false) leave();
+    else if (e.focus) {
       stdout.write(ASK_COLORS); // the theme may have changed
       // Reads are slower while the board's tab isn't showing, so catch up.
       if (store.project && store.now() - store.last.items > 5000) store.refresh();

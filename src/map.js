@@ -65,7 +65,7 @@ export function map(f, board, { x, w, top: first, bottom }) {
     const name = f.text(mark, at, cut(byId.get(lane.id)?.title ?? lane.id, wide - 8 - width(done)), C.fg, { bold: true });
     f.text(name + 2, at, done, C.muted);
     if (lane.folded && inside(at + 1, 1)) f.text(mark, at + 1, "folded", C.dim);
-    f.hit(left, at, wide, 1, "fold", lane.id);
+    f.hit(left, at, wide, 1, "fold", lane.id).shape = { x: left + 1, y: at, w: wide - 2, h: 1 };
   }
   for (const n of layout.nodes) ends.set(n.id, { column: n.x, last: n.x, y: Y(n.y) + 1 });
 
@@ -109,7 +109,7 @@ export function map(f, board, { x, w, top: first, bottom }) {
     const id = f.text(left + 2, y, cut(item.id, node - 4), faded(C.fg));
     f.right(left + node - 2, y, cut(word, left + node - 3 - id), faded(color));
     f.text(left + 2, y + 1, cut(item.title, node - 4), faded(C.text));
-    f.hit(left, y, node, 2, "open", n.id);
+    f.hit(left, y, node, 2, "open", n.id).shape = { x: left, y: y - 0.5, w: node, h: 3 };
   }
   if (layout.rest && y0 + row(layout.height) + 2 < bottom) {
     f.text(x + 2, bottom - 1, cut(`${layout.rest} more open ${layout.rest === 1 ? "item isn't" : "items aren't"} linked to anything`, w - 4), C.dim);

@@ -52,6 +52,15 @@ function problems(f, board) {
       if (!within || !(INSIDE[small.kind] < INSIDE[big.kind])) out.push(`${small.kind} over ${big.kind}`);
     }
   });
+  // What lights up under the pointer covers whole words, and stays on the pane.
+  for (const { shape: s, what } of f.hits) {
+    if (s.x < 0 || s.x + s.w > f.W || s.y < 0 || s.y + s.h > f.H || s.w < 2) out.push(`the light on ${what} off the pane`);
+    for (const t of f.texts) {
+      const w = width(t.s);
+      if (t.y + 0.5 < s.y || t.y + 0.5 > s.y + s.h || t.x >= s.x + s.w || t.x + w <= s.x) continue;
+      if (t.x < s.x || t.x + w > s.x + s.w) out.push(`the light on ${what} ends in "${t.s}"`);
+    }
+  }
   const stops = board.stops();
   if (stops.length && !stops.includes(board.selected) && !board.reading) out.push(`${board.selected} is selected, and not in this view`);
   const seen = f.hits.some(({ what: [does, id] }) => id === board.selected && (does === "open" || does === "fold"));

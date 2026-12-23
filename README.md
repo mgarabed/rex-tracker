@@ -59,7 +59,8 @@ Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-trac
 | `r` | Refresh |
 | `q` | Back, then quit |
 
-The mouse works too: click an item, a button or a view, and scroll with the wheel. Drag over text to copy it. A selection
+The mouse works too: click an item, a button or a view, and scroll with the wheel. What a click would act on lights up under
+the pointer. Drag over text to copy it. A selection
 stays in its pane, and lines the board wrapped are copied as one.
 
 ## How it finds an item's agent

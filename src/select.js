@@ -1,4 +1,4 @@
-// Selecting text with the mouse. The board takes the mouse, so the terminal can't do this itself, and here a selection can
+// The pointer: what it is over, clicks, and selecting text. The board takes the mouse, so the terminal can't do this itself, and here a selection can
 // stay in the part of the board it began in.
 //
 // A mark is { from, to, area }: two cells, and the part they are in.
@@ -74,12 +74,23 @@ export function show(frame, mark) {
 
 // Tells a click from a drag. A hand that slips by one cell on a button has still clicked it.
 export class Pointer {
+  at = null; // { x, y }, or null when it has been still or away
   down = null; // { x, y, what } while the button is held
+  tapped = null; // the same, from letting go until the click is done
   mark = null;
 
   press(frame, x, y) {
     this.mark = null;
-    this.down = { x, y, what: frame.at(x, y) };
+    this.at = { x, y };
+    this.down = { x, y, what: frame.hitAt(x, y)?.what ?? null };
+  }
+  // What to light: { hit, pressed }, or null.
+  hot(frame) {
+    if (this.mark) return null;
+    const from = this.down ?? this.tapped;
+    const at = from ?? this.at;
+    const hit = at && frame.hitAt(at.x, at.y);
+    return hit ? { hit, pressed: Boolean(from) } : null;
   }
   drag(frame, x, y) {
     if (!this.down) return;
@@ -91,7 +102,10 @@ export class Pointer {
     const { down, mark } = this;
     this.down = null;
     if (!down) return null;
-    if (!mark) return down.what && { click: down.what };
+    if (!mark) {
+      if (down.what) this.tapped = down;
+      return down.what && { click: down.what };
+    }
     const text = textIn(frame, mark);
     if (text) return { text };
     this.mark = null;

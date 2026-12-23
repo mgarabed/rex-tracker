@@ -16,8 +16,10 @@ The beads backlog is the maintainer's and isn't in the repo, so a fresh clone ha
 ## Backlog
 Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine only.
 - Find work with `bd ready`; read an item with `bd show <id>`; start one with `bd update <id> --status in_progress`.
-- Work in a git worktree on a branch named `<id>-<slug>`, in `.worktrees/` inside this folder. Never commit straight to
-  `main`. Rename the branch without the id before pushing it.
+- Make every change in a git worktree on a branch named `<id>-<slug>`, in `.worktrees/` inside this folder. Never commit
+  straight to `main`. Rename the branch without the id before pushing it.
+- Once the maintainer agrees, merge with a merge commit, never a fast-forward: `git merge --no-ff <branch> -m "Merge: <what
+  it does>"`. Git's own message would have the branch's name in it, and so the item's id.
 - File a new problem with `bd create "<problem>" -d "<why it matters, and what done looks like>"`.
 - Label what an item needs next: `build` (ready for an agent), `shape` (needs more thought) or `you` (needs a person).
 - Close with `bd close <id> --reason "<why>"` once the work is merged.
@@ -26,12 +28,13 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 ## Code
 - Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it. `board.js`
   holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it on a `frame.js`,
-  and `screen.js` sends that to the terminal. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
+  and `screen.js` sends that to the terminal. `select.js` is dragging over text to copy it. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
 - `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
 - Keys only reach what is drawn: `Board.stops()` is the one list of what can be selected in each view.
 - Start commands as a list of arguments, never as a shell string. Text from outside goes through `text.js`'s `safe`; `frame.js`
   and `screen.js` do that for everything they draw.
 - Never clear the screen: in Rex that destroys every picture. The top of `screen.js` has the rest of what was measured.
+- Wrapped text carries `glue`, so that copying joins it again. `Page.words` does that; use it for anything that can wrap.
 - A picture's key must name everything that changes how it looks.
 - The look follows herdr-tracker: flat rows and thin lines, with colour only for what something means.
 - Rex is documented. Use its docs and changelog, not its binaries.

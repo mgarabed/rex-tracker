@@ -59,7 +59,8 @@ Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-trac
 | `r` | Refresh |
 | `q` | Back, then quit |
 
-The mouse works too: click an item, a button or a view, and scroll with the wheel.
+The mouse works too: click an item, a button or a view, and scroll with the wheel. Drag over text to copy it. A selection
+stays in its pane, and lines the board wrapped are copied as one.
 
 ## How it finds an item's agent
 
@@ -124,7 +125,7 @@ Open boards read the file when they start.
 | `rex do` with `src/read.lua` | Every 2 seconds: the folder and agent state of every terminal. On the wall, also the screens of the tabs it shows |
 | `gh pr list` | Every minute while something is in progress; merged ones at most every 5 minutes, or when an open one goes |
 | `gh pr view` | For a `pr_url` that isn't in those lists, on github.com or the project's own site only |
-| `rex window new`, with your agent's command | When you build. If it couldn't start, its tab is closed and its error is shown |
+| `rex window new`, with your agent's command | When you build, in an interactive shell, so that your `~/.zshrc` or `~/.bashrc` is read. If it couldn't start, its tab is closed and its error is shown |
 
 While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
 still updates files of its own in `.beads`. Nothing is sent anywhere except by `gh`.

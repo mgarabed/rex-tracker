@@ -45,10 +45,10 @@ export class Frame {
   hitAt(x, y) {
     return this.hits.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? null;
   }
-  // Lights what is under the pointer, and more so while it is pressed.
+  // Lights what is under the pointer, and more so while it is pressed. The outline sets it apart from the selected row.
   glow({ shape: { x, y, w, h, solid, radius } }, pressed) {
-    const alpha = (pressed ? 0.2 : 0.06) * (solid ? 2 : 1);
-    this.box("glow", x, y, w, h, -1, { fill: solid ? this.C.bg : this.C.fg, alpha, radius });
+    const alpha = (pressed ? 0.28 : 0.13) * (solid ? 1.6 : 1);
+    this.box("glow", x, y, w, h, -1, { fill: solid ? this.C.bg : this.C.fg, alpha, radius, edge: solid ? undefined : this.C.dim });
   }
 
   area(x, y, w, h) {

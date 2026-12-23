@@ -35,7 +35,8 @@ export function cut(text, room) {
   return `${out.trimEnd()}…`;
 }
 
-// Breaks text into lines of at most `room` cells. It takes spans, { s, code }, and returns lines of spans.
+// Breaks text into lines of at most `room` cells. It takes spans, { s, code }, and returns lines of spans. Each line but the
+// first has `glue`: the space it was broken at, or nothing in the middle of a word.
 export function flow(spans, room) {
   const words = [[]]; // a word can have several spans, like `code` with a comma after it
   const gaps = [false]; // whether the space before each word is inside code
@@ -55,19 +56,19 @@ export function flow(spans, room) {
     else line.push({ s, code });
     used += width(s);
   };
-  const next = () => {
-    lines.push([]);
+  const next = (glue) => {
+    lines.push(Object.assign([], { glue }));
     used = 0;
   };
   words.forEach((word, n) => {
     const size = word.reduce((sum, { s }) => sum + width(s), 0);
     if (!size) return;
-    if (used && used + 1 + size > room) next();
+    if (used && used + 1 + size > room) next(" ");
     else if (used) put(" ", gaps[n]);
     for (const { s, code } of word) {
       if (used + width(s) <= room) put(s, code);
       else for (const [g, w] of glyphs(s)) { // longer than a line
-        if (used && used + w > room) next();
+        if (used && used + w > room) next("");
         put(g, code);
       }
     }
@@ -75,7 +76,8 @@ export function flow(spans, room) {
   return lines;
 }
 
-export const wrap = (text, room) => flow([{ s: text }], room).map((line) => line.map(({ s }) => s).join(""));
+export const wrapped = (text, room) => flow([{ s: text }], room).map((line) => ({ s: line.map(({ s }) => s).join(""), glue: line.glue }));
+export const wrap = (text, room) => wrapped(text, room).map(({ s }) => s);
 
 // The last lines of a terminal's screen, without the blank ones after them.
 export function screenLines(text, count = 40) {

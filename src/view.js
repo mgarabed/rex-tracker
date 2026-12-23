@@ -5,7 +5,7 @@ import { detail } from "./detail.js";
 import { list } from "./list.js";
 import { map } from "./map.js";
 import { wall } from "./wall.js";
-import { cut, glyphs, width, wrap } from "./text.js";
+import { cut, glyphs, width, wrap, wrapped } from "./text.js";
 
 const MARGIN = 2;
 export const SMALLEST = { W: 40, H: 16 };
@@ -25,10 +25,13 @@ export function draw(board, W, H, look) {
   const { data } = board;
   const bottom = H - 3;
   let top = 3;
+  f.area(0, 0, W, top);
+  f.area(0, top, W, bottom - top);
+  f.area(0, bottom, W, 3);
   if (!data.loaded) {
     const text = data.problem?.text ?? "Reading items…";
-    const lines = wrap(text, W - 2 * MARGIN);
-    lines.forEach((s, i) => f.text(MARGIN, top + 1 + i, s, data.problem ? C.fg : C.muted));
+    const lines = wrapped(text, W - 2 * MARGIN);
+    lines.forEach(({ s, glue }, i) => f.text(MARGIN, top + 1 + i, s, data.problem ? C.fg : C.muted, { glue }));
     if (data.problem && data.project) f.text(MARGIN, top + 2 + lines.length, cut(data.project.main, W - 2 * MARGIN), C.dim);
     return f;
   }
@@ -42,6 +45,8 @@ export function draw(board, W, H, look) {
   const whole = { x: 0, w: W, top, bottom };
   const beside = (left) => {
     f.down(left, top, bottom - top);
+    f.area(0, top, left, bottom - top);
+    f.area(left + 1, top, W - left - 1, bottom - top);
     board.split = left + 1;
     return { x: left + 1, w: W - left - 1, top, bottom };
   };

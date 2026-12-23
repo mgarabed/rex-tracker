@@ -14,8 +14,9 @@ export class Frame {
     this.u = ch / REF;
     this.pad = H >= 24 ? 1 : 0; // blank rows between a line across the pane and the text under it
     this.pics = [];
-    this.texts = []; // { x, y, s, c, b, bg }
+    this.texts = []; // { x, y, s, c, b, bg, glue }: `glue` is set on a line that goes on from the one above it
     this.hits = []; // { x, y, w, h, what }
+    this.areas = [{ x: 0, y: 0, w: W, h: H }]; // the parts that text is selected in, the innermost last
     this.shapes = []; // what each picture is, for test/layout.test.js
     this.animated = false;
     this.hair = Math.max(1, Math.round(1.6 * this.u));
@@ -24,9 +25,9 @@ export class Frame {
   // ---- text and clicks
 
   // Returns the column after the text.
-  text(x, y, text, color = this.C.fg, { bold = false, bg = null } = {}) {
+  text(x, y, text, color = this.C.fg, { bold = false, bg = null, glue } = {}) {
     const s = safe(text);
-    if (s) this.texts.push({ x, y, s, c: color, b: bold, bg });
+    if (s) this.texts.push({ x, y, s, c: color, b: bold, bg, glue });
     return x + width(s);
   }
   // Text that ends before column `x`. Returns where it starts.
@@ -40,6 +41,13 @@ export class Frame {
   }
   at(x, y) {
     return this.hits.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h)?.what ?? null;
+  }
+
+  area(x, y, w, h) {
+    this.areas.push({ x, y, w, h });
+  }
+  areaAt(x, y) {
+    return this.areas.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? this.areas[0];
   }
 
   // ---- pictures

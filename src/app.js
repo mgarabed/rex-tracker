@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { Board } from "./board.js";
 import { ASK_CELL, ASK_COLORS, Input } from "./input.js";
 import { Screen } from "./screen.js";
+import { Pointer, show } from "./select.js";
 import { theme } from "./theme.js";
 import { draw } from "./view.js";
 
@@ -14,9 +15,9 @@ const ANSWER_MS = 300; // how long the terminal has to say what its cells and co
 
 const DEMO = "This is the demo, so there is nothing to open.";
 
-// The other screen, no cursor, mouse, focus reports and marked pastes.
-const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
-const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+// The other screen, no cursor, mouse with drags, focus reports and marked pastes.
+const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
+const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
 
 // Hands something to a program of the computer's own.
 function hand(command, args, input) {
@@ -30,6 +31,7 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
   const mac = process.platform === "darwin";
   const input = new Input();
   const screen = new Screen((s) => stdout.write(s));
+  const pointer = new Pointer();
   const found = {}; // the terminal's colours
   let look = { cw: 16, ch: 34, colors: theme() };
   let [frame, spin, wanted, blocked, ready, over] = [null, 0, false, false, false, false];
@@ -43,6 +45,7 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     if (blocked) return void (wanted = true);
     const from = performance.now();
     frame = draw(board, stdout.columns, stdout.rows, { ...look, spin });
+    if (pointer.mark) show(frame, pointer.mark);
     const size = screen.draw(frame);
     blocked = stdout.writableNeedDrain;
     if (!quiet) log(`${board.view} ${frame.W}x${frame.H} ${(performance.now() - from).toFixed(1)} ms, ${size} bytes, ${screen.images.size} pictures, ${(screen.bytes / 1e6).toFixed(1)} MB, ${screen.retries} sent again`);
@@ -104,7 +107,7 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     if (board.note !== noted) {
       noted = board.note;
       clearTimeout(noting);
-      if (noted) noting = setTimeout(() => say(null), NOTE_MS);
+      if (noted) noting = setTimeout(() => (pointer.down || pointer.clear(), say(null)), NOTE_MS);
     }
     if (board.view === "wall" && last !== "wall") store.readScreens();
     last = board.view;
@@ -114,15 +117,27 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
 
   // ---- input
 
+  function point({ mouse, x, y }) {
+    if (!frame) return;
+    if (mouse === "press") return pointer.press(frame, x, y), soon();
+    if (mouse === "drag") return pointer.drag(frame, x, y), soon();
+    const { click, text } = pointer.release(frame) ?? {};
+    if (click) board.click(click);
+    if (text) act.copy(text);
+    after();
+  }
+
   function handle(e) {
     if (e.key === "interrupt") return stop();
+    if (e.mouse) return point(e);
+    if (e.key || e.wheel) {
+      const had = pointer.clear();
+      if (had && e.key === "esc") return board.say(null), after(); // it only takes the selection away
+    }
     if (e.key) return board.key(e.key) === "quit" ? stop() : after();
     if (e.paste !== undefined) return board.paste(e.paste), after();
     if (e.wheel) return board.wheel(e.wheel, e.x), soon();
-    if (e.click) {
-      const what = frame?.at(e.x, e.y);
-      if (what) board.click(what), after();
-    } else if (e.image) {
+    if (e.image) {
       if (screen.reply(e.image, e.ok)) soon();
     } else if (e.color) {
       found[e.color] = e.value;
@@ -150,6 +165,7 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
   // While a pane is being resized each size is drawn. Once it stops, everything is sent again to be sure.
   stdout.on("resize", () => {
     stdout.write(ASK_CELL);
+    pointer.clear();
     screen.reset();
     soon();
     clearTimeout(settling);

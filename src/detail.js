@@ -1,7 +1,7 @@
 // One item: what it is, what can be done with it, how far it has come, its links and its text. Also what Build asks
 // before it starts, which is drawn in the same place. A page is a list of parts, { h, draw }, so it can scroll.
 import { ago, blocks, fields, hintOf, plain, stagesOf, stateOf, STAGES } from "./model.js";
-import { cut, flow, width, wrap } from "./text.js";
+import { cut, flow, width, wrapped } from "./text.js";
 
 const TEXT_MAX = 88; // longer lines are hard to read
 const SHORT = ["tree", "commits", "PR", "checks"];
@@ -17,8 +17,9 @@ class Page {
   gap() {
     if (this.parts.length && this.parts.at(-1).draw) this.add(1);
   }
-  lines(list, draw) {
-    for (const line of list) this.add(1, (y) => draw(line, y));
+  // Text, on as many lines as it needs.
+  words(f, text, x, room, color, style) {
+    for (const { s, glue } of wrapped(text, room)) this.add(1, (y) => f.text(x, y, s, color, { ...style, glue }));
   }
 }
 
@@ -69,7 +70,7 @@ function item(f, board, page, { left, room }) {
     if (hint && p + width(hint) + 2 <= end) f.chip(p, y, hint, C[hint]);
   });
   page.gap();
-  page.lines(wrap(i.title, room), (s, y) => f.text(left, y, s, C.fg, { bold: true }));
+  page.words(f, i.title, left, room, C.fg, { bold: true });
   page.gap();
   page.add(1, (y) => {
     let p = left;
@@ -108,7 +109,7 @@ function item(f, board, page, { left, room }) {
   links(f, board, page, "Unblocks", data.items.filter((o) => o.status !== "closed" && o.blockers.includes(i.id)).map((o) => o.id), left, room);
 
   const held = data.details.get(i.id);
-  if (held?.error) page.lines(wrap(held.error, room), (s, y) => f.text(left, y, s, C.fail));
+  if (held?.error) page.words(f, held.error, left, room, C.fail);
   else if (!held?.data) page.add(1, (y) => f.text(left, y, "Reading…", C.dim));
   for (const { title, text } of fields(held?.data)) {
     page.gap();
@@ -160,7 +161,7 @@ function prose(f, page, markdown, left, room) {
   for (const { level, text } of blocks(markdown)) {
     if (level) {
       page.gap();
-      page.lines(wrap(plain(text), room), (s, y) => f.text(left, y, s, level > 2 ? C.code : C.accent, { bold: true }));
+      page.words(f, plain(text), left, room, level > 2 ? C.code : C.accent, { bold: true });
       continue;
     }
     let fenced = false;
@@ -184,7 +185,7 @@ function prose(f, page, markdown, left, room) {
         flow(spans(words), Math.max(8, left + room - start)).forEach((parts, first) => page.add(1, (y) => {
           if (mark && !first) f.text(left + indent, y, mark, C.muted);
           let p = start;
-          for (const { s, code } of parts) p = f.text(p, y, s, code ? C.code : C.text, { bg: code ? C.selected : null });
+          for (const { s, code } of parts) p = f.text(p, y, s, code ? C.code : C.text, { bg: code ? C.selected : null, glue: parts.glue });
         }));
       }
     }
@@ -208,9 +209,9 @@ function spans(text) {
 function ask(f, board, page, { left, room }) {
   const { C } = f;
   const { kind, plan, reason, starting } = board.panel;
-  const words = (text, color) => page.lines(wrap(text, room), (s, y) => f.text(left, y, s, color));
+  const words = (text, color) => page.words(f, text, left, room, color);
   const title = kind === "confirm" ? `Build ${plan.id}?` : reason ? "Couldn't start the build" : `Build ${plan.id}`;
-  page.lines(wrap(title, room), (s, y) => f.text(left, y, s, C.fg, { bold: true }));
+  page.words(f, title, left, room, C.fg, { bold: true });
   words(plan.title, C.muted);
   page.gap();
   if (reason) {
@@ -223,11 +224,13 @@ function ask(f, board, page, { left, room }) {
   }
   words(kind === "confirm" ? "This runs in a new background tab:" : `${reason ? "Nothing was started. " : ""}Run this in any terminal:`, C.muted);
   page.gap();
-  const shown = wrap(kind === "confirm" ? plan.command : plan.line, room - 2);
-  page.lines(["", ...shown, ""], (s, y) => f.text(left, y, ` ${s}${" ".repeat(Math.max(0, room - 1 - width(s)))}`, C.fg, { bg: C.inset }));
+  const blank = { s: "" };
+  for (const { s, glue } of [blank, ...wrapped(kind === "confirm" ? plan.command : plan.line, room - 2), blank]) {
+    page.add(1, (y) => f.text(left, y, ` ${s}${" ".repeat(Math.max(0, room - 1 - width(s)))}`, C.fg, { bg: C.inset, glue }));
+  }
   page.gap();
   if (kind === "confirm") {
-    page.lines(wrap(`Folder: ${plan.folder}`, room), (s, y) => f.text(left, y, s, C.muted));
+    words(`Folder: ${plan.folder}`, C.muted);
     page.gap();
   }
   page.add(1, (y) => {

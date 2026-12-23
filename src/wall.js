@@ -42,6 +42,8 @@ export function wall(f, board, { x, w, top, bottom }) {
     f.text(title, y + 1, cut(item.title, right - title));
 
     f.box("screen", left + 2, y + 2.5, tile - 4, lines + 1, -4, { fill: C.inset, radius: 7 });
+    f.area(left, y, tile, high - 1);
+    f.area(left + 2, y + 3, tile - 4, lines);
     const said = pane ? board.data.screens.get(pane.pane) : ["No tab is open for this item."];
     const screen = (said === undefined ? ["Reading…"] : said ?? ["This terminal can't be read."]).slice(-lines);
     screen.forEach((s, i) => f.text(left + 4, y + 3 + lines - screen.length + i, cut(s, tile - 8), C.text));

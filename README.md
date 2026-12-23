@@ -116,6 +116,17 @@ They go in `~/.config/rex-tracker/settings.json`. Every one is optional, and the
 
 Open boards read the file when they start.
 
+## Updating
+
+Run `git pull` in the folder you cloned. Open boards notice within about ten seconds, or half a minute in a tab that isn't
+showing, and restart themselves in the same pane, on the same view and item. They say "Updated." at the bottom.
+
+- A board waits while you type a filter, select text or have a Build open.
+- It tries the new version first. If that doesn't start, the old one keeps running and says why at the bottom.
+- It only follows the folder it was started from: `bin`, `src` and `package.json`.
+- Before Node 22.15 a board can't restart itself. It asks you to quit and open it again.
+- The palette's actions are loaded by Rex. When `lua` has changed, run `rex config reload`.
+
 ## What it runs
 
 | Command | When |
@@ -127,6 +138,7 @@ Open boards read the file when they start.
 | `gh pr list` | Every minute while something is in progress; merged ones at most every 5 minutes, or when an open one goes |
 | `gh pr view` | For a `pr_url` that isn't in those lists, on github.com or the project's own site only |
 | `rex window new`, with your agent's command | When you build, in an interactive shell, so that your `~/.zshrc` or `~/.bashrc` is read. If it couldn't start, its tab is closed and its error is shown |
+| Node, on the board itself | When the board's own files have changed: a trial of the new version, on the demo |
 
 While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
 still updates files of its own in `.beads`. Nothing is sent anywhere except by `gh`.

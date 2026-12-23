@@ -20,7 +20,7 @@ export class Board {
     this.expanded = new Set();
     this.folded = new Set();
     this.inFold = new Map(); // epic -> the item that was selected when it was folded
-    this.note = null; // { text, bad }
+    this.note = null; // { text, bad, stays }
     // Where each part is scrolled to. Drawing keeps these in range, and `reveal` asks it to bring the selection into view.
     Object.assign(this, { listTop: 0, pageTop: 0, wallTop: 0, mapX: 0, mapY: 0, reveal: true });
     Object.assign(this, { W: 80, H: 24, split: null }); // set by drawing
@@ -39,10 +39,26 @@ export class Board {
     this.lit = trace(this.layout.edges, this.selected);
   }
 
+  // What a board that takes over from this one needs to look the same, as plain data.
+  state() {
+    const { view, selected, left, came, reading, filter, listTop, pageTop, wallTop, mapX, mapY, reveal } = this;
+    return { view, selected, left, came, reading, filter, listTop, pageTop, wallTop, mapX, mapY, reveal, expanded: [...this.expanded], folded: [...this.folded] };
+  }
+  // Takes what `state` gave. It can be from another version, so anything that isn't as expected is left out.
+  restore(state) {
+    const kinds = { selected: "string", came: "string", reading: "boolean", filter: "string", listTop: "number", pageTop: "number", wallTop: "number", mapX: "number", mapY: "number", reveal: "boolean" };
+    for (const [name, kind] of Object.entries(kinds)) if (typeof state?.[name] === kind) this[name] = state[name];
+    if (VIEWS.some(([v]) => v === state?.view)) this.view = state.view;
+    if (state?.left && typeof state.left === "object") this.left = { ...state.left };
+    for (const name of ["expanded", "folded"]) if (Array.isArray(state?.[name])) this[name] = new Set(state[name]);
+    this.update();
+  }
+
   // New data came in. The selection stays on its item, or goes to the nearest row if that has left the view.
   update() {
     const was = this.stops().indexOf(this.selected);
     this.join();
+    if (!this.data.loaded) return; // what a restarted board had selected isn't gone, only not read yet
     if (!this.byId.has(this.selected) && this.reading) this.reading = false;
     const gone = was >= 0 && !this.stops().includes(this.selected);
     if ((gone && !this.reading) || (!this.byId.has(this.selected) && !String(this.selected).startsWith("more:"))) this.settle(was);
@@ -90,8 +106,9 @@ export class Board {
 
   // ---- doing
 
-  say(text, bad = false) {
-    this.note = text ? { text, bad } : null;
+  // `stays` is for what mustn't be missed: it is there until the next key or click.
+  say(text, bad = false, stays = false) {
+    this.note = text ? { text, bad, stays } : null;
   }
 
   show(view) {

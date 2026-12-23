@@ -42,13 +42,15 @@ export function detail(f, board, { x, w, top, bottom, back }) {
 
   const room = bottom - y0;
   const total = page.parts.reduce((sum, p) => sum + p.h, 0);
-  board.pageTop = Math.max(0, Math.min(total - room, board.pageTop));
-  let y = y0 - board.pageTop;
+  const pageTop = Math.max(0, Math.min(total - room, board.pageTop));
+  const held = board.data.details.get(board.item?.id);
+  if (board.panel || held?.data || held?.error) board.pageTop = pageTop; // else the page is short only until its text is read
+  let y = y0 - pageTop;
   for (const { h, draw } of page.parts) {
     if (draw && y >= y0 && y + h <= bottom) draw(y);
     y += h;
   }
-  if (total > room) f.scrollbar(x + w - 1, y0, room, board.pageTop / total, (board.pageTop + room) / total);
+  if (total > room) f.scrollbar(x + w - 1, y0, room, pageTop / total, (pageTop + room) / total);
 }
 
 function item(f, board, page, { left, room }) {

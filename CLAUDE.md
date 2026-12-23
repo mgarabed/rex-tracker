@@ -29,7 +29,13 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 - Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it. `board.js`
   holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it on a `frame.js`,
   and `screen.js` sends that to the terminal. `select.js` is the pointer: what it is over, clicks, and dragging over
-  text to copy it. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
+  text to copy it. `update.js` notices that the board's own files have changed. `app.js` joins them. Only `store.js`,
+  `rex.js`, `run.js`, `update.js` and `app.js` do I/O.
+- An open board restarts itself when `bin/`, `src/` or `package.json` have changed and then stayed the same for two looks. It
+  first runs its own command with `REX_TRACKER_TRIAL=1`, which draws the demo in a terminal that isn't there (`rehearse`).
+  Then `process.execve` puts the new code in its place, in the same process, with `Board.state()` in `REX_TRACKER_STATE`.
+  - New state on `Board` that a user would miss after a restart goes in `state()` and `restore()`.
+  - Anything a restart would lose or leave behind goes in `occupied()`. Programs started with `run` are already counted.
 - `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
 - Keys only reach what is drawn: `Board.stops()` is the one list of what can be selected in each view.
 - Start commands as a list of arguments, never as a shell string. Text from outside goes through `text.js`'s `safe`; `frame.js`

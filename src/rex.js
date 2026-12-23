@@ -4,7 +4,9 @@ import { safe, screenLines } from "./text.js";
 
 const READ = fileURLToPath(new URL("./read.lua", import.meta.url));
 const URGENCY = ["blocked", "error", "working", "done", "idle"];
-const STARTED_MS = 2000; // a command that can't start still opens a tab, so look at it a moment later
+// A command that can't start still opens a tab, so it is watched until its agent says something or this long has passed.
+const LOOK_MS = 500;
+const LOOKS = 10;
 
 const list = (v) => (Array.isArray(v) ? v : []); // Lua has one kind of table, so an empty list arrives as {}
 
@@ -53,10 +55,11 @@ export class Rex {
     return found && new Map(list(found.screens).map((s) => [s.block, s.text == null ? null : screenLines(s.text)]));
   }
 
-  // Starts a plan's command in a background tab. Resolves to null, or to why it didn't start.
+  // Starts a plan's command in a background tab, in a shell set up as the user's own: agents are often put on PATH in
+  // ~/.zshrc, which only an interactive shell reads. Resolves to null, or to why it didn't start.
   async start(plan, session) {
     if (!session) return "The board isn't running in Rex.";
-    const r = await this.run("rex", ["window", "new", safe(plan.name), "-s", session, "-c", plan.folder, "--focus=false", "--json", "--", ...plan.argv]);
+    const r = await this.run("rex", ["window", "new", safe(plan.name), "-s", session, "-c", plan.folder, "--focus=false", "--interactive", "--json", "--", ...plan.argv]);
     if (r.missing) return "The rex command isn't on your PATH.";
     let tab;
     try {
@@ -65,12 +68,16 @@ export class Rex {
       tab = null;
     }
     if (!tab) return safe(r.stderr).trim() || "Rex didn't open a tab.";
-    await this.wait(STARTED_MS);
     const block = tab.block_ids?.[0];
-    const found = await this.read();
-    if (!found) return null; // it opened; only the check is missing
-    const terminal = found.terminals.get(block);
-    if (!terminal) return "It ended straight away, and its tab closed.";
+    let terminal;
+    for (let n = 0; n < LOOKS && !terminal?.exit; n++) {
+      await this.wait(LOOK_MS);
+      const found = await this.read();
+      if (!found) return null; // it opened; only the check is missing
+      terminal = found.terminals.get(block);
+      if (!terminal) return "It ended straight away, and its tab closed.";
+      if (terminal.status) return null;
+    }
     if (!terminal.exit) return null;
     const said = (await this.screens([{ session, block }]))?.get(block)?.filter((l) => l.trim()).slice(-3).join(" ");
     await this.run("rex", ["window", "close", tab.window_id, "-s", session]);

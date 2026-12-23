@@ -133,7 +133,7 @@ test("build: opens a background tab with the arguments as they are, once", async
   c.terminals.push(terminal({ block: "b9", window: "w9", name: "something else" }));
   assert.equal(await c.store.start(plan), null);
   const call = c.calls.find((x) => x[1] === "window");
-  assert.deepEqual(call, ["rex", "window", "new", "app-2 Two", "-s", "s", "-c", "/r", "--focus=false", "--json", "--", ...plan.argv]);
+  assert.deepEqual(call, ["rex", "window", "new", "app-2 Two", "-s", "s", "-c", "/r", "--focus=false", "--interactive", "--json", "--", ...plan.argv]);
   assert.match(await c.store.start(plan), /a moment ago/);
   c.now += 120000;
   assert.equal(await c.store.start(plan), null);
@@ -149,6 +149,19 @@ test("build: says why nothing started, closes the tab that failed, and can be tr
   assert.deepEqual(c.calls.filter((x) => x[2] === "close"), [["rex", "window", "close", "w9", "-s", "s"]]);
   c.answers["rex window"] = no("Error: no such folder\n");
   assert.equal(await c.store.start(plan), "Error: no such folder");
+});
+
+test("build: a failure after a slow shell is still seen, and an agent that speaks ends the wait", async () => {
+  for (const [end, answer, looks] of [[{ exit: { exit_code: 127 } }, "It ended with exit code 127.", 7], [{ records: [{ state: "idle" }] }, null, 7], [{}, null, 10]]) {
+    const c = computer();
+    await c.store.open("/r");
+    const tab = terminal({ block: "b9", window: "w9", exit: null, records: [] });
+    c.terminals.push(tab);
+    let n = 0;
+    c.rex.wait = async () => ++n === 7 && Object.assign(tab, end);
+    assert.equal(await c.store.start(plan), answer);
+    assert.equal(n, looks);
+  }
 });
 
 test("go: says when the tab is in another session or has closed", async () => {

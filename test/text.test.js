@@ -26,7 +26,7 @@ test("wrap: by words, and inside one only when it is longer than the line", () =
   assert.deepEqual(wrap("abcdefgh ij", 5), ["abcde", "fgh", "ij"]);
   assert.deepEqual(wrap("", 5), [""]);
   assert.deepEqual(wrap("日本語", 4), ["日本", "語"]);
-  assert.deepEqual(flow([{ s: "Run " }, { s: "npm test", code: true }, { s: ", then" }], 9),
+  assert.deepEqual(flow([{ s: "Run " }, { s: "npm test", code: true }, { s: ", then" }], 9).map((line) => [...line]),
     [[{ s: "Run ", code: false }, { s: "npm", code: true }], [{ s: "test", code: true }, { s: ",", code: false }], [{ s: "then", code: false }]]);
 });
 

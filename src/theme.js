@@ -16,7 +16,7 @@ export function theme(found = {}) {
   return {
     bg, fg, text: mix(bg, fg, 0.88), muted: mix(bg, fg, 0.6), dim: mix(bg, fg, 0.42),
     line: mix(bg, fg, 0.15), input: mix(bg, fg, 0.27), selected: mix(bg, fg, 0.11), tab: mix(bg, fg, 0.2),
-    inset: light ? mix(bg, fg, 0.07) : mix(bg, "#000000", 0.18), box: mix(bg, blue, 0.16),
+    inset: light ? mix(bg, fg, 0.07) : mix(bg, "#000000", 0.18), box: mix(bg, blue, 0.16), marked: mix(bg, blue, 0.4),
     accent: blue, code: cyan, label: yellow,
     you: red, fail: red, run: yellow, done: green, idle: mix(bg, fg, 0.6), // an item's state
     build: green, shape: blue, // what it needs next, with `you`

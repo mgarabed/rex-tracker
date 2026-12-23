@@ -9,6 +9,7 @@ import { Rex } from "../src/rex.js";
 import { run } from "../src/run.js";
 import { FILE, readSettings } from "../src/settings.js";
 import { Store } from "../src/store.js";
+import { rehearse } from "../src/update.js";
 
 const HELP = `Usage: rex-tracker [FOLDER] [--view list|map|wall] [--demo]
 
@@ -25,6 +26,11 @@ function fail(text) {
   process.exit(1);
 }
 
+// Set by an open board whose files have changed (src/update.js): what it was showing, and whether this is only a trial.
+const { REX_TRACKER_STATE: handed, REX_TRACKER_TRIAL: trial } = process.env;
+delete process.env.REX_TRACKER_STATE; // not for the programs this one runs
+const state = handed ? JSON.parse(handed) : null;
+
 let args;
 try {
   args = parseArgs({ allowPositionals: true, options: { view: { type: "string" }, demo: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
@@ -38,7 +44,7 @@ if (values.help) {
 }
 const view = values.view ?? "list";
 if (!VIEWS.some(([v]) => v === view) || positionals.length > 1) fail(HELP);
-if (!process.stdin.isTTY || !process.stdout.isTTY) fail("The board needs a terminal. Run it in a Rex pane.");
+if (!trial && (!process.stdin.isTTY || !process.stdout.isTTY)) fail("The board needs a terminal. Run it in a Rex pane.");
 const folder = resolve(positionals[0] ?? ".");
 if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) fail(`${folder} isn't a folder.`);
 
@@ -46,7 +52,7 @@ if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) fail(`${folder}
 const file = process.env.REX_TRACKER_LOG;
 const log = file ? (line) => appendFileSync(file, `${line}\n`) : undefined;
 
-if (values.demo) start({ store: demo(), view, log });
+if (values.demo && !trial) start({ store: demo(), view, state, log });
 else {
   let settings;
   try {
@@ -56,6 +62,9 @@ else {
   }
   const rex = new Rex({ run, block: process.env.REX_BLOCK ?? null });
   const store = new Store({ run, rex, settings });
-  start({ store, rex, view, log });
-  store.open(folder);
+  if (trial) rehearse(start, { rex, view, state });
+  else {
+    start({ store, rex, view, state, log });
+    store.open(folder);
+  }
 }

@@ -2,9 +2,11 @@
 import { spawn } from "node:child_process";
 import { Board } from "./board.js";
 import { ASK_CELL, ASK_COLORS, Input } from "./input.js";
+import { run, running } from "./run.js";
 import { Screen } from "./screen.js";
 import { Pointer, show } from "./select.js";
 import { theme } from "./theme.js";
+import { Updater, occupied, reasonIn } from "./update.js";
 import { draw } from "./view.js";
 
 const SPIN_MS = 100;
@@ -13,6 +15,7 @@ const PAUSE_MS = 150; // how long the selection rests on an item before its text
 const SETTLED_MS = 150; // how long after the last resize everything is drawn again
 const TAP_MS = 110; // the least a click shows as pressed before it does something
 const STILL_MS = 3000; // a terminal doesn't say that the pointer has left, so a still one stops lighting things
+const TRIAL_MS = 15000; // how long new code has to show that it starts
 const ANSWER_MS = 300; // how long the terminal has to say what its cells and colours are
 
 const DEMO = "This is the demo, so there is nothing to open.";
@@ -29,7 +32,8 @@ function hand(command, args, input) {
   child.stdin?.end(input);
 }
 
-export function start({ store, rex = null, view = "list", log = () => {}, stdin = process.stdin, stdout = process.stdout }) {
+// `state` is from the board this one takes over from, when it was restarted to run newer code.
+export function start({ store, rex = null, view = "list", state = null, log = () => {}, stdin = process.stdin, stdout = process.stdout }) {
   const mac = process.platform === "darwin";
   const input = new Input();
   const screen = new Screen((s) => stdout.write(s));
@@ -98,6 +102,10 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
   };
   const board = new Board(store, act);
   if (view !== "list") board.show(view);
+  if (state) {
+    board.restore(state);
+    board.say("Updated.");
+  }
   store.progress = () => {
     board.update();
     return board.sections.progress;
@@ -114,7 +122,7 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     if (board.note !== noted) {
       noted = board.note;
       clearTimeout(noting);
-      if (noted) noting = setTimeout(() => (pointer.down || pointer.clear(), say(null)), NOTE_MS);
+      if (noted) noting = setTimeout(() => (pointer.down || pointer.clear(), noted?.stays ? soon() : say(null)), NOTE_MS);
     }
     if (board.view === "wall" && last !== "wall") store.readScreens();
     last = board.view;
@@ -211,7 +219,30 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
 
   // ---- starting and stopping
 
+  // The same command again, for newer code: first as a trial beside this board, then in its place. Taking its place keeps the
+  // process id, so nothing around the board notices, and there is never a second process to end.
+  const command = [...process.execArgv, ...process.argv.slice(1)];
+  const handed = () => ({ REX_TRACKER_STATE: JSON.stringify(board.state()) });
+  const updater = new Updater({
+    async attempt() {
+      if (!process.execve) return "The board was updated. Quit and open it again to use the new version."; // Node 22.15 added it
+      const r = await run(process.execPath, command, { env: { ...handed(), REX_TRACKER_TRIAL: "1" }, timeout: TRIAL_MS });
+      return r.code === 0 ? null : `The update doesn't start, so this is still the old version. ${reasonIn(r)}`;
+    },
+    occupied: () => blocked || occupied({ board, pointer, store, running }),
+    restart: () => stop(null, () => {
+      stdin.setRawMode?.(false); // or the next one would take raw for how the terminal was, and leave it so
+      process.execve(process.execPath, [process.argv0, ...command], { ...process.env, ...handed() });
+    }),
+    failed(problem) {
+      log(problem);
+      board.say(problem, true, true);
+      after();
+    },
+  });
+
   const timers = [
+    setInterval(() => updater.tick(store.hidden), 1000), // before the store's, whose reads it waits for
     setInterval(() => store.tick?.(board.view === "wall" && !board.covered), 1000),
     setInterval(() => {
       if (!frame?.animated || store.hidden || wanted || blocked) return;
@@ -220,11 +251,13 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     }, SPIN_MS),
     setInterval(soon, 60000), // "3m" becomes "4m"
   ];
-  function stop(error) {
+  // Puts the terminal back, then ends or does `next`.
+  function stop(error, next) {
     if (over) return;
     over = true;
     timers.forEach(clearInterval);
     const done = () => {
+      if (next) return next();
       if (error) console.error(error);
       process.exit(error ? 1 : 0);
     };
@@ -232,8 +265,8 @@ export function start({ store, rex = null, view = "list", log = () => {}, stdin 
     setTimeout(done, 500); // the terminal may be gone
   }
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop());
-  process.on("uncaughtException", stop);
-  process.on("unhandledRejection", stop);
+  process.on("uncaughtException", (error) => stop(error));
+  process.on("unhandledRejection", (error) => stop(error));
   stdin.on("end", () => stop());
   stdin.on("error", () => stop());
   stdout.on("error", () => process.exit(0));

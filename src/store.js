@@ -168,6 +168,11 @@ export class Store {
     return this.now() - (this.sent.get(id) ?? -Infinity) < SENT_MS;
   }
 
+  // Whether a Build may not have a tab of its own yet. Only this board knows, so it mustn't be forgotten.
+  get starting() {
+    return [...this.sent.keys()].some((id) => this.justSent(id));
+  }
+
   // Resolves to null, or to why nothing was started.
   async start(plan) {
     if (this.justSent(plan.id)) return "It was started a moment ago.";

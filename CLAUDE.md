@@ -28,12 +28,15 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 ## Code
 - Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it. `board.js`
   holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it on a `frame.js`,
-  and `screen.js` sends that to the terminal. `select.js` is dragging over text to copy it. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
+  and `screen.js` sends that to the terminal. `select.js` is the pointer: what it is over, clicks, and dragging over
+  text to copy it. `app.js` joins them. Only `store.js`, `rex.js`, `run.js` and `app.js` do I/O.
 - `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
 - Keys only reach what is drawn: `Board.stops()` is the one list of what can be selected in each view.
 - Start commands as a list of arguments, never as a shell string. Text from outside goes through `text.js`'s `safe`; `frame.js`
   and `screen.js` do that for everything they draw.
 - Never clear the screen: in Rex that destroys every picture. The top of `screen.js` has the rest of what was measured.
+- `frame.hit` makes something clickable, and what is clickable lights up under the pointer. Set its `shape` when that isn't the
+  same as where it can be clicked.
 - Wrapped text carries `glue`, so that copying joins it again. `Page.words` does that; use it for anything that can wrap.
 - A picture's key must name everything that changes how it looks.
 - The look follows herdr-tracker: flat rows and thin lines, with colour only for what something means.

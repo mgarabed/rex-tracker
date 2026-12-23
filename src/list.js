@@ -63,16 +63,15 @@ export function list(f, board, { x, w, top, bottom }) {
     const h = high(n);
     const on = n === selected;
     const lines = busy(e) ? 2 : 1;
-    if (on) {
-      const [above, size] = busy(e) && airy ? [0.45, 2.9] : roomy ? [0.35, 1.7] : [0, lines];
-      f.box("row", x + 1, y - above, w - 2, size, -3, { fill: C.selected });
-    }
+    const [above, size] = busy(e) && airy ? [0.45, 2.9] : roomy ? [0.35, 1.7] : [0, lines];
+    const shape = { x: x + 1, y: y - above, w: w - 2, h: size };
+    if (on) f.box("row", shape.x, shape.y, shape.w, shape.h, -3, { fill: C.selected });
     if (e.kind === "heading") heading(f, e, left, end, lineAfter(n) ? y : y + h - 1, narrow);
     else if (e.kind === "more") f.text(left, y, e.all ? "Show fewer" : `Show ${e.hidden} more`, on ? C.fg : C.muted);
     else if (busy(e)) busyRow(f, e.item, left, end, y, narrow);
     else row(f, board, e, left, end, y, { narrow, roomy });
-    if (e.kind === "more") f.hit(x, y, w, h, "open", `more:${e.key}`);
-    if (e.kind === "row") f.hit(x, y, w, busy(e) ? 2 : h, "open", e.item.id);
+    if (e.kind === "more") f.hit(x, y, w, h, "open", `more:${e.key}`).shape = shape;
+    if (e.kind === "row") f.hit(x, y, w, busy(e) ? 2 : h, "open", e.item.id).shape = shape;
     y += h;
   }
   if (last > 0) f.scrollbar(x + w - 1, bottom - room, room, board.listTop / all.length, stop / all.length);

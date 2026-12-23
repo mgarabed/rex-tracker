@@ -1,5 +1,5 @@
 // Turns what a terminal sends into events: { key }, { paste }, { wheel, x, y }, { focus }, { image, ok },
-// { color, value }, { cell }. The wheel aside, the mouse gives { mouse: "press" | "drag" | "release", x, y }. Input arrives in pieces of any size, so an unfinished one is kept for the next.
+// { color, value }, { cell }. The wheel aside, the mouse gives { mouse: "move" | "press" | "drag" | "release", x, y }. Input arrives in pieces of any size, so an unfinished one is kept for the next.
 
 const KEYS = {
   "\x1b[A": "up", "\x1b[B": "down", "\x1b[C": "right", "\x1b[D": "left", "\x1bOA": "up", "\x1bOB": "down", "\x1bOC": "right", "\x1bOD": "left",
@@ -54,7 +54,7 @@ function read(t) {
     const [button, x, y] = [Number(m[1]), m[2] - 1, m[3] - 1];
     if (m[4] === "m") return button === 0 ? { mouse: "release", x, y } : null;
     if (button === 64 || button === 65) return { wheel: button === 64 ? -1 : 1, x, y };
-    const mouse = { 0: "press", 32: "drag" }[button];
+    const mouse = { 0: "press", 32: "drag", 35: "move" }[button];
     return mouse ? { mouse, x, y } : null;
   }
   return t >= " " && !t.startsWith("\x1b") ? { key: t } : null;

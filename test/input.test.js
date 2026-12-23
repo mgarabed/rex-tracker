@@ -38,5 +38,6 @@ test("answers from the terminal are never read as keys", () => {
 
 test("mouse and paste", () => {
   assert.deepEqual(all("\x1b[<0;3;5M\x1b[<0;3;5m\x1b[<65;1;1M\x1b[<2;1;1M"), [{ mouse: "press", x: 2, y: 4 }, { mouse: "release", x: 2, y: 4 }, { wheel: 1, x: 0, y: 0 }]);
+  assert.deepEqual(all("\x1b[<35;3;5M\x1b[<32;3;5M"), [{ mouse: "move", x: 2, y: 4 }, { mouse: "drag", x: 2, y: 4 }]);
   assert.deepEqual(all("\x1b[200~b\r", "q\x1b[201~j"), [{ paste: "b\rq" }, { key: "j" }]);
 });

@@ -30,7 +30,7 @@ export class Raster {
   }
 
   // A box with round corners. Its outline is drawn inside its edge.
-  rect(x, y, w, h, { fill, edge, stroke = 0, radius = 0 }) {
+  rect(x, y, w, h, { fill, edge, stroke = 0, radius = 0, alpha = 1 }) {
     const r = Math.min(radius, w / 2, h / 2);
     const distance = (px, py) => {
       const qx = Math.abs(px - x - w / 2) - w / 2 + r;
@@ -38,7 +38,7 @@ export class Raster {
       return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
     };
     const all = [x, y, x + w, y + h];
-    if (fill) this.fill(all, distance, fill);
+    if (fill) this.fill(all, distance, fill, alpha);
     if (edge) this.fill(all, (px, py) => Math.abs(distance(px, py) + stroke / 2) - stroke / 2, edge);
   }
 

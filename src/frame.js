@@ -15,7 +15,7 @@ export class Frame {
     this.pad = H >= 24 ? 1 : 0; // blank rows between a line across the pane and the text under it
     this.pics = [];
     this.texts = []; // { x, y, s, c, b, bg, glue }: `glue` is set on a line that goes on from the one above it
-    this.hits = []; // { x, y, w, h, what }
+    this.hits = []; // { x, y, w, h, what, shape }
     this.areas = [{ x: 0, y: 0, w: W, h: H }]; // the parts that text is selected in, the innermost last
     this.shapes = []; // what each picture is, for test/layout.test.js
     this.animated = false;
@@ -36,11 +36,19 @@ export class Frame {
     this.text(at, y, text, color, style);
     return at;
   }
+  // Returns the hit. Its `shape` is what lights up under the pointer, when that isn't all of it.
   hit(x, y, w, h, ...what) {
-    this.hits.push({ x, y, w, h, what });
+    const hit = { x, y, w, h, what, shape: { x, y, w, h } };
+    this.hits.push(hit);
+    return hit;
   }
-  at(x, y) {
-    return this.hits.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h)?.what ?? null;
+  hitAt(x, y) {
+    return this.hits.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h) ?? null;
+  }
+  // Lights what is under the pointer, and more so while it is pressed.
+  glow({ shape: { x, y, w, h, solid, radius } }, pressed) {
+    const alpha = (pressed ? 0.2 : 0.06) * (solid ? 2 : 1);
+    this.box("glow", x, y, w, h, -1, { fill: solid ? this.C.bg : this.C.fg, alpha, radius });
   }
 
   area(x, y, w, h) {
@@ -79,14 +87,14 @@ export class Frame {
   }
 
   // A box with round corners. `x` and `w` are whole columns.
-  box(kind, x, y, w, h, z, { fill, edge, stroke = 1.6, radius = 9 }) {
+  box(kind, x, y, w, h, z, { fill, edge, stroke = 1.6, radius = 9, alpha = 1 }) {
     this.shapes.push({ kind, x, y, w, h });
     const { cw, ch, u } = this;
     const top = Math.floor(y);
     const rows = Math.ceil(y + h - 1e-6) - top;
     const above = (y - top) * ch; // pixels between the first row's top and the box
-    const look = [fill, edge, stroke, radius].join();
-    const style = { fill, edge, stroke: stroke * u, radius: radius * u };
+    const look = [fill, edge, stroke, radius, alpha].join();
+    const style = { fill, edge, stroke: stroke * u, radius: radius * u, alpha };
     const BIG = 8; // a box this many cells wide has everything a corner or an edge needs
     const wide = [["left", x, 1, 0], ["mid", x + 1, w - 2, -2 * cw], ["right", x + w - 1, 1, -(BIG - 1) * cw]];
     if (rows < 3) {
@@ -119,7 +127,7 @@ export class Frame {
     const w = width(text) + 4;
     this.box("button", x, y - 0.35, w, 1.7, -1, solid ? { fill: C.fg } : { edge: C.input });
     this.text(x + 2, y, text, solid ? C.bg : C.fg, { bold: solid });
-    this.hit(x, y, w, 1, ...what);
+    this.hit(x, y, w, 1, ...what).shape = { x, y: y - 0.35, w, h: 1.7, solid };
     return x + w + 1;
   }
 

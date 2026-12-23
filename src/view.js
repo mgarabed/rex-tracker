@@ -81,7 +81,7 @@ function header(f, board) {
     const on = view === board.view;
     if (on) f.box("tab", x, 0.85, w, 1.3, -2, { fill: C.tab });
     f.text(x + 2, 1, label, on ? C.fg : C.muted);
-    f.hit(x, 0, w, 3, "view", view);
+    f.hit(x, 0, w, 3, "view", view).shape = { x, y: 0.85, w, h: 1.3 };
     x += w;
   }
   f.across(0, 2, W, "bottom");
@@ -108,7 +108,7 @@ function field(f, board, x, w) {
   while (all.reduce((sum, [, n]) => sum + n, 0) > room) all.shift(); // the end is what is being typed
   const p = f.text(x + 2, 1, all.map(([g]) => g).join("") || (board.typing ? "" : cut("/ to filter", room)), board.filter ? C.fg : C.dim);
   if (board.typing) f.text(p, 1, "▏", C.accent);
-  f.hit(x, 0, w, 3, "filter");
+  f.hit(x, 0, w, 3, "filter").shape = { x, y: 0.75, w, h: 1.5 };
 }
 
 function footer(f, board) {

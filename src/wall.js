@@ -36,7 +36,7 @@ export function wall(f, board, { x, w, top, bottom }) {
     const on = item.id === board.selected;
     const urgent = state.kind === "you" || state.kind === "fail";
     f.box("tile", left, y + 0.5, tile, high - 1.5, -5, { edge: on ? C.accent : urgent ? C[state.kind] : C.line, stroke: on ? 2.6 : 1.6, radius: 11 });
-    f.hit(left, y, tile, high - 1, "open", item.id);
+    f.hit(left, y, tile, high - 1, "open", item.id).shape = { x: left, y: y + 0.5, w: tile, h: high - 1.5, radius: 11 };
     f.glyph(left + 2, y + 1, state.kind);
     const title = f.text(left + 5, y + 1, cut(item.id, tile - 8), C.muted) + 2;
     f.text(title, y + 1, cut(item.title, right - title));

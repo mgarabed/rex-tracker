@@ -30,7 +30,7 @@ export function detail(f, board, { x, w, top, bottom, back }) {
   if (back) {
     y0 += f.pad;
     f.text(x + 2, y0, back, C.muted);
-    f.hit(x, y0, Math.min(w, 14), 1, "back");
+    f.hit(x, y0, Math.min(w, 14), 1, "back").shape = { x: x + 1, y: y0, w: width(back) + 2, h: 1 };
     f.across(x ? x - 1 : 0, y0 + 1, x ? w + 1 : w); // it meets the line beside the page
     y0 += 2;
   }
@@ -145,7 +145,7 @@ function links(f, board, page, title, ids, left, room) {
       f.glyph(left, y, other?.status === "closed" ? "done" : "idle");
       const p = f.text(left + 3, y, cut(id, room - 3)) + 2;
       f.text(p, y, cut(other?.title ?? "not in this project", left + room - p), C.muted);
-      if (other) f.hit(left, y, room, 1, "open", id);
+      if (other) f.hit(left, y, room, 1, "open", id).shape = { x: left - 1, y, w: room + 2, h: 1 };
     });
   }
   page.gap();

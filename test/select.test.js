@@ -98,3 +98,25 @@ test("pointer: a click, a slip of the hand, a drag, and a drag from a button", (
   assert.equal(p.mark, null);
   assert.equal(p.release(f), null);
 });
+
+test("pointer: what is under it is lit, more while pressed and until the click is done, and not while selecting", () => {
+  const f = frame([[2, 0, "Go to tab"], [2, 2, "some words"]]);
+  f.hit(2, 0, 9, 1, "go");
+  const p = new Pointer();
+  const lit = () => p.hot(f) && [p.hot(f).hit.what[0], p.hot(f).pressed];
+  assert.equal(lit(), null);
+  p.at = { x: 3, y: 0 };
+  assert.deepEqual(lit(), ["go", false]);
+  p.press(f, 3, 0);
+  assert.deepEqual(lit(), ["go", true]);
+  p.release(f);
+  assert.deepEqual(lit(), ["go", true]);
+  p.tapped = null;
+  assert.deepEqual(lit(), ["go", false]);
+  p.press(f, 3, 0);
+  p.drag(f, 8, 0);
+  assert.equal(lit(), null);
+  p.clear();
+  p.at = { x: 3, y: 2 };
+  assert.equal(lit(), null);
+});

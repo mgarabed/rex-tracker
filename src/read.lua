@@ -27,7 +27,7 @@ for _, s in ipairs(list and list.sessions or {}) do
         if b.creator_name == TERMINAL then
           local process, status = ask("process", id, b.block_id), ask("program_status", id, b.block_id)
           out[#out + 1] = {
-            block = b.block_id, window = w.window_id, session = id, sessionName = view.label, name = w.label,
+            block = b.block_id, window = w.window_id, session = id, owner = b.owner, name = w.label,
             active = w.window_id == view.active_window_id, cwd = process and process.foreground and process.foreground.cwd,
             exit = process and process.last_exit, records = status and status.records,
           }

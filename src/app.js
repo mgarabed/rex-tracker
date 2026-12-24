@@ -85,8 +85,8 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     async go(_item, work) {
       if (store.demo) return say(DEMO);
       const terminal = store.terminals.get(work.pane.pane);
-      const said = terminal ? await rex.go(terminal, store.self?.session) : { text: "That tab has closed.", bad: true };
-      if (said) say(said.text, said.bad);
+      const problem = terminal ? await rex.go(terminal) : "That tab has closed.";
+      if (problem) say(problem, true);
       store.readTerminals();
     },
     pull(_item, work) {

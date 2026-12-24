@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULTS } from "../src/model.js";
-import { Rex, terminalsOf } from "../src/rex.js";
+import { Rex, appOf, terminalsOf } from "../src/rex.js";
 import { Store } from "../src/store.js";
 
 const ITEMS = [
@@ -164,11 +164,73 @@ test("build: a failure after a slow shell is still seen, and an agent that speak
   }
 });
 
-test("go: says when the tab is in another session or has closed", async () => {
-  const c = computer();
-  const at = { block: "b1", session: "s", sessionName: "work" };
-  assert.equal(await c.rex.go(at, "s"), null);
-  assert.match((await c.rex.go(at, "other")).text, /another session, work/);
-  c.answers["rex focus"] = no("not found");
-  assert.equal((await c.rex.go(at, "s")).bad, true);
+// Rex with an app that shows what it is asked to, in a computer with a tab in another session.
+function shown(says = {}) {
+  const c = computer({
+    "rex client": () => ok({ clients: c.clients }),
+    "rex -C": (args) => {
+      const wanted = args.find((a) => a.startsWith("window_id=")).slice(10);
+      const { session } = c.terminals.find((t) => t.window === wanted);
+      for (const t of c.terminals) if (t.session === session) t.active = t.window === wanted;
+      return ok("");
+    },
+    ...says,
+  });
+  c.terminals.push(terminal({ session: "s2" }));
+  c.clients = [{ client_id: "mac", info: { kind: "app" }, connection_state: "connected" }];
+  c.did = () => c.calls.filter((x) => x[1] === "-C" || x[1] === "focus");
+  return c;
+}
+
+test("go: has the app show the tab, in any session, and then picks its pane", async () => {
+  for (const session of ["s", "s2"]) {
+    const c = shown();
+    c.terminals[1].session = session;
+    assert.equal(await c.rex.go({ session, block: "b1" }), null);
+    assert.deepEqual(c.did(), [
+      ["rex", "-C", "mac", "do", "session.select", `session_id=${session}`, "window_id=w1"], ["rex", "focus", "b1", "-s", session],
+    ]);
+  }
+});
+
+test("go: says why the tab isn't showing, and then leaves the active tab alone", async () => {
+  const at = { session: "s2", block: "b1" };
+  const go = async (says, change = () => {}) => {
+    const c = shown(says);
+    change(c);
+    const said = await c.rex.go(at);
+    assert.equal(c.count("rex focus"), 0);
+    return said;
+  };
+  assert.match(await go({ "rex -C": no("Error: Turn on Remote Control in Settings under General.") }), /^To go to tabs, turn on Remote Control/);
+  assert.equal(await go({ "rex -C": no("Error: no\x1b[2J window\n") }), "Rex didn't show the tab: no window");
+  assert.equal(await go({ "rex -C": ok("") }), "Rex didn't show the tab.");
+  assert.match(await go({}, (c) => (c.clients = [{ client_id: "cli", info: { kind: "cli" }, connection_state: "connected" }, { client_id: "x" }])), /^No Rex app/);
+  assert.match(await go({ "rex client": no("Error: no server") }), /no server$/);
+  assert.match(await go({ "rex do": no("") }), /isn't answering/);
+  assert.equal(await go({}, (c) => c.terminals.pop()), "That tab has closed.");
+  assert.equal(await go({ "rex -C": () => ok("") }, (c) => {
+    c.rex.wait = async () => c.terminals.splice(1);
+  }), "That tab has closed.");
+});
+
+test("go: waits for an app that is slow to show the tab", async () => {
+  const c = shown({ "rex -C": ok("") });
+  let n = 0;
+  c.rex.wait = async () => ++n === 3 && (c.terminals[1].active = true);
+  assert.equal(await c.rex.go({ session: "s2", block: "b1" }), null);
+  assert.equal(n, 3);
+});
+
+test("go: uses the app the board is used from, then the newest in its session, then the newest", () => {
+  const app = (client_id, connected_at, session_ids, over) => ({ client_id, info: { kind: "app" }, connection_state: "connected", connected_at, session_ids, ...over });
+  const apps = [
+    app("mac", "2026-01-01T09:00:00Z", ["s"]), app("phone", "2026-01-01T12:00:00+05:00", ["s"]),
+    app("other", "2026-01-03T00:00:00Z"), app("lost", "2026-01-04T00:00:00Z", ["s"], { connection_state: "reconnecting" }),
+  ];
+  assert.equal(appOf(apps, { session: "s", owner: "phone" }).client_id, "phone");
+  assert.equal(appOf(apps, { session: "s", owner: "lost" }).client_id, "mac");
+  assert.equal(appOf(apps, { session: "s9" }).client_id, "other");
+  assert.equal(appOf(apps, null).client_id, "other");
+  assert.equal(appOf({}, null), null);
 });

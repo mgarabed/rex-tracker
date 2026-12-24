@@ -71,13 +71,14 @@ export class Store {
     }
   }
 
-  // Called every second or so. `wall` says whether the screens are being looked at.
+  // Called every second or so. `wall` says whether the screens are being looked at. Nothing stops while the board is hidden,
+  // because Rex can say that it is when someone is looking at it.
   tick(wall = false) {
     if (!this.project) return;
     const due = (kind, ms) => this.now() - this.last[kind] >= ms * (this.hidden ? HIDDEN : 1);
     if (due("terminals", TERMINALS_MS)) this.readTerminals();
     if (due("items", ITEMS_MS)) this.refresh();
-    if (wall && !this.hidden && due("screens", SCREENS_MS)) this.readScreens();
+    if (wall && due("screens", SCREENS_MS)) this.readScreens();
   }
 
   // One bd at a time: it locks its database, and someone else may be writing.

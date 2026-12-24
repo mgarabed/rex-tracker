@@ -33,3 +33,43 @@ test("wrap: by words, and inside one only when it is longer than the line", () =
 test("screens: the last lines, clean and without the blank ones after them", () => {
   assert.deepEqual(screenLines("a\n\x1b[31mb\x1b[0m  \nc\n\n \n", 2), ["b", "c"]);
 });
+
+// Screens as Claude Code draws them, 60 cells wide.
+const RULE = "─".repeat(60);
+const NAMED = `${"─".repeat(45)} checkout page ─`;
+const STATUS = ["  /~/shop [main] ctx:6%", "  ⏵⏵ auto mode on (shift+tab to cycle)"];
+const shows = (...rows) => screenLines(rows.flat().join("\n"));
+
+test("screens: a tall one with a blank gap keeps what is above the gap", () => {
+  const gap = Array(40).fill("   ");
+  assert.deepEqual(shows("⏺ Fixed the total.", "  41 passed", gap, "✳ Thinking… (9s)", "", RULE, "❯\u00a0", RULE, STATUS), ["⏺ Fixed the total.", "  41 passed", "", "✳ Thinking… (9s)"]);
+  assert.deepEqual(shows("top", gap, "bottom"), ["top", "", "bottom"]);
+});
+
+test("screens: Claude Code's input box is left out, whatever is in it", () => {
+  const said = Array.from({ length: 60 }, (_, n) => `  line ${n}`);
+  const help = Array(8).fill("  / for commands");
+  for (const box of [
+    [RULE, "❯", RULE, STATUS], [NAMED, "❯ fix the", "", "  second line", RULE, STATUS], [RULE, "! ls", RULE, "  ! for shell mode"], [RULE, "❯", RULE, help],
+    [`${" ".repeat(20)}✔ Update installed · /restart to apply`, RULE, "❯", RULE, STATUS],
+  ]) assert.deepEqual(shows(said, "", box), said.slice(-40));
+});
+
+test("screens: a prompt that waits for an answer is shown as it is", () => {
+  const permission = [
+    "⏺ Creating a file", "", RULE, " Bash command", "╌".repeat(60), " touch a.txt", "╌".repeat(60), " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "",
+    " tab to amend · esc to cancel", NAMED,
+  ];
+  const question = ["❯ ask me", "", RULE, "  Ask · Color", "", "  Red or blue?", "  ❯ 1. Red", "    2. Blue", "", "  enter to select · esc to cancel", RULE];
+  const trust = [RULE, " Trust this folder?", "", " ❯ No, exit", "   Yes, I trust this folder", "", " enter to confirm · esc to cancel"];
+  for (const screen of [permission, question, trust]) assert.deepEqual(shows(screen), screen);
+});
+
+test("screens: other programs lose nothing", () => {
+  const old = [RULE, "❯", RULE, Array(11).fill("  output")].flat(); // a box that isn't at the bottom
+  for (const screen of [
+    ["$ npm test", "", "41 passed", "$"], ["❯ ls", "a.txt", "❯"], [RULE, "Total  12", RULE, "$"], [RULE, "❯ ls", "a.txt", RULE, "$"], [RULE, RULE], ["❯", RULE], [RULE], old,
+  ]) assert.deepEqual(shows(screen), screen);
+  assert.deepEqual(screenLines(""), []);
+  assert.deepEqual(screenLines(null), []);
+});

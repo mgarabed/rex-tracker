@@ -102,6 +102,28 @@ test("tick: reads what is due, and less often while the board's tab isn't showin
   assert.deepEqual([await reads(20000), await reads(30000)], [0, 1]);
 });
 
+test("tick: the wall's screens follow their tabs, slower but never stopped while the board seems hidden", async () => {
+  const c = computer();
+  let n = 0;
+  c.answers["rex do"] = (args) => ok(args.join(" ").includes("screens") ? { screens: [{ block: "b1", text: `line ${++n}` }] } : { terminals: c.terminals });
+  c.terminals.push(terminal());
+  c.store.progress = () => [{ work: { pane: { pane: "b1" } } }];
+  await c.store.open("/r");
+  const reads = async (ms, wall = true) => {
+    const before = n;
+    c.now += ms;
+    c.store.tick(wall);
+    await new Promise((r) => setTimeout(r, 20));
+    return n - before;
+  };
+  assert.deepEqual([await reads(3000, false), await reads(0), await reads(2000), await reads(1000)], [0, 1, 0, 1]);
+  c.terminals[0].active = false;
+  await c.store.readTerminals();
+  assert.equal(c.store.hidden, true);
+  assert.deepEqual([await reads(3000), await reads(12000)], [0, 1]);
+  assert.deepEqual(c.store.screens.get("b1"), ["line 3"]);
+});
+
 test("no git, no gh and no Rex: beads alone still works", async () => {
   const c = computer({ "git worktree": no("not a git repository"), "gh pr": no("", { missing: true }), "rex do": no("", { missing: true }) });
   await c.store.open("/r");

@@ -85,9 +85,31 @@ export function flow(spans, room, size = ({ s }) => width(s)) {
 export const wrapped = (text, room, size) => flow([{ s: text }], room, size).map((line) => ({ s: line.map(({ s }) => s).join(""), glue: line.glue }));
 export const wrap = (text, room) => wrapped(text, room).map(({ s }) => s);
 
-// The last lines of a terminal's screen, without the blank ones after them.
+// Where Claude Code's input box starts, or -1. The box is a rule, which can have the session's name in it, what is being typed
+// after a "❯" or "!", another rule, and a few rows of status or help. Its questions have rules around them too, but take the
+// box's place and never start with that mark, so they aren't mistaken for it.
+const RULE = /^─{8,}$/;
+const NAMED = /^─{8,}(?: .* ─+)?$/;
+const BELOW = 10; // the most rows under the box: its help has 8
+function boxIn(lines) {
+  const end = lines.findLastIndex((l) => RULE.test(l));
+  if (end < 0 || lines.length - 1 - end > BELOW) return -1;
+  const start = lines.slice(0, end).findLastIndex((l) => NAMED.test(l));
+  const [first, ...more] = lines.slice(start + 1, end);
+  if (start < 0 || !/^[❯!](?:\s|$)/.test(first ?? "") || !more.every((l) => !l || l.startsWith("  "))) return -1;
+  return /^ {8}/.test(lines[start - 1] ?? "") ? start - 1 : start; // the row above is for notices, on the right
+}
+
+// The last lines of a terminal's screen that say something: without Claude Code's input box, which is always at the bottom, and
+// with one blank line where there were several. A program that fills its screen can leave most of it blank.
 export function screenLines(text, count = 40) {
-  const lines = String(text ?? "").split("\n").map((l) => safe(l).trimEnd());
-  while (lines.length && !lines.at(-1)) lines.pop();
-  return lines.slice(-count);
+  let lines = String(text ?? "").split("\n").map((l) => safe(l).trimEnd());
+  const trim = () => {
+    while (lines.length && !lines.at(-1)) lines.pop();
+  };
+  trim();
+  const box = boxIn(lines);
+  if (box >= 0) lines = lines.slice(0, box);
+  trim();
+  return lines.filter((l, i) => l || lines[i - 1]).slice(-count);
 }

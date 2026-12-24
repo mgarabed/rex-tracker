@@ -17,9 +17,11 @@ The beads backlog is the maintainer's and isn't in the repo, so a fresh clone ha
 Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine only.
 - Find work with `bd ready`; read an item with `bd show <id>`; start one with `bd update <id> --status in_progress`.
 - Make every change in a git worktree on a branch named `<id>-<slug>`, in `.worktrees/` inside this folder. Never commit
-  straight to `main`. Rename the branch without the id before pushing it.
-- Once the maintainer agrees, merge with a merge commit, never a fast-forward: `git merge --no-ff <branch> -m "Merge: <what
-  it does>"`. Git's own message would have the branch's name in it, and so the item's id.
+  straight to `main`.
+- Send it as a pull request: `main` on GitHub takes nothing else. First take the id out of the branch's name with
+  `git branch -m <slug>`, then push it and run `gh pr create`. Leave the id out of the title and the text too.
+- The maintainer merges it on GitHub, with a merge commit and never a squash or rebase. Agents don't merge. Afterwards run
+  `git pull --ff-only` in the main checkout, which open boards run from.
 - File a new problem with `bd create "<problem>" -d "<why it matters, and what done looks like>"`.
 - Label what an item needs next: `build` (ready for an agent), `shape` (needs more thought) or `you` (needs a person).
 - Close with `bd close <id> --reason "<why>"` once the work is merged.

@@ -1,5 +1,6 @@
-// The board's colours, made from the terminal's own: its background, its text and five of its sixteen. Those five are
-// softened towards the text, because they are chosen for a word here and there and the board uses them all over.
+// The board's colours, made from the terminal's own: its background, its text and five of its sixteen. On a dark background
+// those five are softened towards the text, because they are chosen for a word here and there and the board uses them all
+// over. On a light one that only makes them look like the text.
 import { rgb } from "./raster.js";
 
 export function mix(a, b, part) {
@@ -28,6 +29,21 @@ function reach(a, b, on, least) {
   return b;
 }
 
+// A colour made brighter or darker, in the same hue, until it is as bright as this much contrast with a light background
+// allows. Some light themes have a green and a yellow that are nearly black.
+function tone(color, bg, least) {
+  const own = rgb(color);
+  const times = (n) => `#${own.map((v) => Math.min(255, Math.round(v * n)).toString(16).padStart(2, "0")).join("")}`;
+  let [low, high] = [0, 255 / Math.max(1, ...own)];
+  if (contrast(times(high), bg) >= least) return times(high);
+  for (let i = 0; i < 12; i++) {
+    const n = (low + high) / 2;
+    if (contrast(times(n), bg) >= least) low = n;
+    else high = n;
+  }
+  return times(low);
+}
+
 // `found` is what the terminal answered. Anything it didn't say is taken from the colours above.
 export function theme(found = {}) {
   const { bg, fg, ...own } = { ...DARK, ...found };
@@ -48,7 +64,10 @@ function onLight(bg, pale, own) {
   const grey = (least) => reach(bg, fg, bg, least);
   const inset = grey(1.12);
   const greys = { text: mix(bg, fg, 0.88), muted: grey(5.2), dim: grey(3.6), line: grey(1.4), input: grey(2.1), selected: grey(1.3) };
-  return named({ bg, fg, ...greys, inset, tab: reach(inset, fg, inset, 1.37) }, (name) => reach(mix(own[name], fg, CALM), "#000000", bg, 5.2));
+  const colors = named({ bg, fg, ...greys, inset, tab: reach(inset, fg, inset, 1.37) }, (name) => tone(own[name], bg, 4.6));
+  // A dot has more colour in it than a thin letter, so it can be lighter.
+  const [passed, running, failed] = ["green", "yellow", "red"].map((name) => tone(own[name], bg, 3.1));
+  return { ...colors, passed, running, failed };
 }
 
 function named(greys, calm) {
@@ -58,5 +77,6 @@ function named(greys, calm) {
     accent: blue, code: cyan, label: yellow,
     you: red, fail: red, run: yellow, done: green, idle: greys.muted, // an item's state
     build: green, shape: blue, // what it needs next, with `you`
+    passed: green, running: yellow, failed: red, // the dots of its stages
   };
 }

@@ -3,7 +3,7 @@
 A [beads](https://github.com/gastownhall/beads) board for the [Rex](https://www.superlogical.com/rex) terminal. It shows
 what is being worked on, what is ready and what is waiting, in a pane next to the agents doing the work.
 
-![The list: a chart of open and closed items over the items in progress and ready, with the selected item beside them](docs/list.png)
+![The list: items in progress, finished and ready, with the selected item beside them](docs/list.png)
 
 - **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then ready,
   waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
@@ -17,8 +17,9 @@ what is being worked on, what is ready and what is waiting, in a pane next to th
 
 <img src="docs/narrow.png" width="384" alt="One item in a narrow pane">
 
-It works from 40 columns up, in your terminal's own colours. It never changes your items. The pictures here show a made-up
-project: `rex-tracker --demo` opens it.
+It works from 40 columns up, in softer shades of your terminal's own colours, and grows with its font size. Its text is
+in [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), which come with it. It
+never changes your items. The pictures here show a made-up project: `rex-tracker --demo` opens it.
 
 ## Install
 
@@ -123,7 +124,7 @@ showing, and restart themselves in the same pane, on the same view and item. The
 
 - A board waits while you type a filter, select text or have a Build open.
 - It tries the new version first. If that doesn't start, the old one keeps running and says why at the bottom.
-- It only follows the folder it was started from: `bin`, `src` and `package.json`.
+- It only follows the folder it was started from: `bin`, `fonts`, `src` and `package.json`.
 - Before Node 22.15 a board can't restart itself. It asks you to quit and open it again.
 - The palette's actions are loaded by Rex. When `lua` has changed, run `rex config reload`.
 
@@ -146,10 +147,12 @@ still updates files of its own in `.beads`. Nothing is sent anywhere except by `
 ## Limits
 
 - A board can't make Rex switch to another session. Going to a tab in one makes it the active tab there, and says so.
+- Its text is drawn as pictures, so the terminal can't find or select it, and `rex capture` doesn't show it. Drag over it to
+  copy it. What the fonts lack, such as emoji and Japanese, and the live screens on the wall are in the terminal's own font.
 - It needs a terminal with Kitty graphics, and is only tested in Rex (Server 1.1.0-preview.2) on a Mac.
 
 ## Development
 
 `node --test` runs the tests. `CLAUDE.md` has the conventions.
 
-MIT licensed.
+MIT licensed. The fonts are under the SIL Open Font License, which is beside them in `fonts`.

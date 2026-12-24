@@ -85,7 +85,7 @@ function same(terminal, f, where) {
   const pics = (list) => [...new Set(list.map((p) => [p.x, p.y, p.c, p.r, p.z].join()))].sort();
   assert.deepEqual(pics([...terminal.placed.values()]), pics(f.pics), `pictures ${where}`);
   const cells = new Map();
-  for (const t of f.texts) {
+  for (const t of f.cells) {
     let { x } = t;
     for (const [g, w] of glyphs(safe(t.s))) cells.set(`${x},${t.y}`, g), x += w;
   }
@@ -149,21 +149,25 @@ test("memory stays in the budget, and what is on the screen is never dropped", (
   assert.equal([...terminal.images.values()].reduce((a, b) => a + b, 0), screen.bytes);
 });
 
-test("a key sends a little, and a frame that is the same sends almost nothing", () => {
+test("only what is new is sent: nothing for the same frame, and little for what was seen before, wherever it is scrolled to", () => {
   const { screen, board } = setup();
-  const send = () => screen.draw(draw(board, 156, 68, look));
-  send();
+  const send = () => screen.draw(draw(board, 156, 40, look));
+  const key = (k) => (board.key(k), send());
+  assert.ok(send() < 1e6);
   assert.ok(send() < 100);
-  board.key("down");
-  send();
-  board.key("down");
-  assert.ok(send() < 20000);
+  assert.ok(key("down") < 250e3); // a page of text
+  assert.ok(key("up") < 20e3);
+  key("space");
+  for (let i = 0; i < 6; i++) assert.ok((board.pageTop--, send()) < 20e3);
+  for (let i = 0; i < 9; i++) board.wheel(1, 0), send();
+  for (let i = 0; i < 9; i++) assert.ok((board.wheel(-1, 0), send()) < 20e3);
+  assert.ok(screen.bytes < 48e6 / 2);
 });
 
 test("text from outside can't reach the terminal as a command", () => {
   let sent = "";
   const screen = new Screen((s) => (sent += s));
-  screen.draw({ pics: [], texts: [{ x: 0, y: 0, s: "a\x1b]52;c;aGk=\x07b\x1b[2Jc", c: "#ffffff" }], W: 20, H: 2 });
+  screen.draw({ pics: [], cells: [{ x: 0, y: 0, s: "a\x1b]52;c;aGk=\x07b\x1b[2Jc", c: "#ffffff" }], W: 20, H: 2 });
   assert.doesNotMatch(sent, /\x1b\]|\x07|2J/);
   assert.match(sent, /abc/);
 });

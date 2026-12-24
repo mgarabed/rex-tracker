@@ -77,19 +77,6 @@ export class Raster {
     for (const [at, a] of cover) this.put(at % this.w, Math.floor(at / this.w), c, a);
   }
 
-  // Everything between a line and `base` below it.
-  area(points, base, color, alpha) {
-    const c = rgb(color);
-    for (let i = 1; i < points.length; i++) {
-      const [ax, ay] = points[i - 1];
-      const [bx, by] = points[i];
-      for (let x = Math.round(ax); x < Math.round(bx); x++) {
-        const top = ay + ((by - ay) * (x + 0.5 - ax)) / (bx - ax);
-        for (let y = Math.floor(top); y < base; y++) this.put(x, y, c, alpha * Math.min(1, y + 1 - top));
-      }
-    }
-  }
-
   png() {
     const row = this.w * 4;
     const raw = Buffer.alloc((row + 1) * this.h);

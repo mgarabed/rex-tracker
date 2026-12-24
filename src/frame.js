@@ -240,13 +240,13 @@ export class Frame {
     const R = 9;
     const w = gap * (stages.length - 1) + 2 * R;
     this.shapes.push({ kind: "dots", x: x - R, y: y - R, w, h: 2 * R });
-    this.place(["dots", stages, gap, C.line, C.done, C.run, C.fail, C.dim].join(), x - R, y - R, w, 2 * R, Z.mark, (q, X, Y) => {
+    this.place(["dots", stages, gap, C.line, C.passed, C.running, C.failed, C.dim].join(), x - R, y - R, w, 2 * R, Z.mark, (q, X, Y) => {
       const at = stages.map((_, i) => X(x + gap * i));
       const cy = Y(y);
-      for (let i = 1; i < stages.length; i++) q.rect(at[i - 1] + R * u, cy - 2 * u, (gap - 2 * R) * u, 4 * u, { fill: stages[i] === "none" ? C.line : C.done });
+      for (let i = 1; i < stages.length; i++) q.rect(at[i - 1] + R * u, cy - 2 * u, (gap - 2 * R) * u, 4 * u, { fill: stages[i] === "none" ? C.line : C.passed });
       stages.forEach((s, i) => {
-        if (s === "done" || s === "fail") q.disc(at[i], cy, R * u, C[s]);
-        else q.ring(at[i], cy, 7.6 * u, 2.8 * u, s === "run" ? C.run : C.dim);
+        if (s === "done" || s === "fail") q.disc(at[i], cy, R * u, s === "done" ? C.passed : C.failed);
+        else q.ring(at[i], cy, 7.6 * u, 2.8 * u, s === "run" ? C.running : C.dim);
       });
     });
   }

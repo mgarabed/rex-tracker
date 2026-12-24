@@ -61,7 +61,7 @@ Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-trac
 | `o` | Open its pull request in the browser |
 | `y` | Copy its id |
 | `f` | On the map: fold or unfold an epic |
-| `r` | Refresh |
+| `r` | Refresh everything now, GitHub too |
 | `q` | Back, then quit |
 
 The mouse works too: click an item, a button or a view, and scroll with the wheel. What a click would act on lights up under
@@ -87,10 +87,12 @@ running or still to come.
 
 1. The link in the item's `pr_url` metadata. It must be an `https` link to a pull request.
 2. Otherwise, a pull request from the branch the item's worktree is on.
-3. Without a worktree, or when it isn't on a branch, a pull request whose branch name contains the item's id.
+3. Without a worktree, or when it isn't on a branch, a pull request whose branch name contains the item's id. Only the
+   newest 100 open and 100 merged ones are searched.
 
-An open pull request wins over a merged one, then the newest wins. One closed without merging doesn't count. After the
-merge, an item still in progress says "Merged". It doesn't say it is complete until you close it.
+An open pull request wins over a merged one, then the newest wins. One closed without merging doesn't count, and one from
+a fork only counts when you opened it, unless `pr_url` names it. After the merge, an item still in progress says "Merged".
+It doesn't say it is complete until you close it.
 
 ## Hints
 
@@ -140,11 +142,17 @@ showing, and restart themselves in the same pane, on the same view and item. The
 | `bd --readonly show` | When you select an item, and when it changes |
 | `git worktree list`, `git rev-list --count` | With each read of the items |
 | `rex do` with `src/read.lua` | Every 2 seconds: the folder and agent state of every terminal. On the wall, also the screens of the tabs it shows |
-| `gh pr list` | Every minute while something is in progress; merged ones at most every 5 minutes, or when an open one goes |
-| `gh pr view` | For a `pr_url` that isn't in those lists, on github.com or the project's own site only |
+| `git for-each-ref` | With each read of the items, while something is in progress: whether its branches were pushed |
+| `gh repo view` | Before the first question to GitHub, and again after one that failed: which repository this is |
+| `gh api graphql`, for the branches of the items in progress | Every minute while checks run and for 10 minutes after a push; every 5 minutes while a pull request is open or expected; every 15 minutes when nothing was pushed or all is merged |
+| `gh api graphql`, for the newest pull requests | Every 5 minutes while an item in progress has no worktree and no pull request; every 15 minutes once that is merged |
+| `gh pr view` | For a `pr_url` that isn't among those, on github.com or the project's own site only: every minute while its checks run, otherwise every 5 minutes until it is merged |
 | `rex window new`, with your agent's command | When you build, in an interactive shell, so that your `~/.zshrc` or `~/.bashrc` is read. If it couldn't start, its tab is closed and its error is shown |
 | `rex client ls`, `rex -C APP do session.select`, `rex focus` | When you go to a tab: finds the app you are using the board from, has it show the tab, then picks the item's pane. `src/read.lua` also runs before and after, to see that it did |
 | Node, on the board itself | When the board's own files have changed: a trial of the new version, on the demo |
+
+GitHub isn't asked anything while no item is in progress. A push, a new branch or `r` makes the board ask on its next read.
+When you come back to the board, what is asked every 5 minutes is asked again, unless that was less than a minute ago.
 
 While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
 still updates files of its own in `.beads`. Nothing is sent anywhere except by `gh`.

@@ -107,10 +107,20 @@ export function itemIn(text, ids) {
   return best;
 }
 
+// What git's remotes have of each branch, from `<commit> refs/remotes/<remote>/<branch>` lines.
+export function parseRemotes(text) {
+  const out = new Map();
+  for (const line of text.split("\n")) {
+    const [, commit, branch] = /^(\S+) refs\/remotes\/[^/]+\/(.+)$/.exec(line) ?? [];
+    if (branch) out.set(branch, `${out.get(branch) ?? ""} ${commit}`);
+  }
+  return out;
+}
+
 export const within = (path, folder) => Boolean(path) && (path === folder || path.startsWith(`${folder}/`));
 export const basename = (path) => String(path ?? "").split("/").filter(Boolean).pop() ?? "";
 
-// ---- pull requests (`gh pr list --json …` and `gh pr view --json …`)
+// ---- pull requests (`gh pr view --json …`, and GitHub's GraphQL)
 
 // A web link to a pull request in one spelling, or null for anything else. People and tools write pr_url, so only what is
 // rebuilt here is ever used.
@@ -119,10 +129,15 @@ export function prLink(text) {
   return m ? `https://${m[1]}/${m[2]}/${m[3]}/pull/${m[4]}`.toLowerCase() : null;
 }
 
-export function parsePulls(text) {
-  return [JSON.parse(text)].flat().filter((p) => prLink(p?.url)).map((p) => ({
+export const parsePulls = (text) => pullsIn([JSON.parse(text)].flat());
+
+// Someone else's fork can have a branch of the same name, so one from a fork only counts when the user opened it. gh gives
+// every check, and GraphQL is asked for GitHub's own sum of them, which comes to the same.
+export function pullsIn(rows) {
+  return rows.filter((p) => prLink(p?.url) && (!p.isCrossRepository || p.viewerDidAuthor)).map((p) => ({
     key: prLink(p.url), number: p.number, url: p.url, branch: p.headRefName ?? null, draft: Boolean(p.isDraft),
-    state: String(p.state ?? "open").toLowerCase(), checks: checksOf(p.statusCheckRollup),
+    state: String(p.state ?? "open").toLowerCase(),
+    checks: checksOf(p.statusCheckRollup ?? [p.commits?.nodes?.[0]?.commit?.statusCheckRollup].filter(Boolean)),
   }));
 }
 

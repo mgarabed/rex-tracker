@@ -99,7 +99,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
       else stdout.write(`\x1b]52;c;${Buffer.from(text).toString("base64")}\x07`);
       say("Copied.");
     },
-    refresh: () => Promise.all([store.refresh(), store.readTerminals()]).then(() => !store.problem && say("Up to date.")),
+    refresh: () => store.renew().then(() => !store.problem && say("Up to date.")),
   };
   const board = new Board(store, act);
   if (view !== "list") board.show(view);
@@ -207,8 +207,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     } else if (e.focus === false) leave();
     else if (e.focus) {
       stdout.write(ASK_COLORS); // the theme may have changed
-      // Reads are slower while the board's tab isn't showing, so catch up.
-      if (store.project && store.now() - store.last.items > 5000) store.refresh();
+      store.back();
       store.readTerminals().then(() => board.view === "wall" && store.readScreens());
     }
   }

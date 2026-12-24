@@ -86,8 +86,7 @@ export function demo({ rows = null, settings = {}, now = Date.now() } = {}) {
     })), null),
     details: new Map(all.map((r) => [r.id, { data: { description: BRIEF, ...r } }])),
     screens: new Map(SCREENS.map((lines, n) => [`block-${n}`, lines])),
-    now: Date.now, last: { items: Infinity },
-    async refresh() {}, async readTerminals() {}, async readScreens() {}, async readDetail() {},
+    back() {}, async renew() {}, async readTerminals() {}, async readScreens() {}, async readDetail() {},
     start: async () => "This is the demo.",
   };
 }

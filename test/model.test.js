@@ -102,6 +102,11 @@ test("state: a person is needed before anything else; passed checks on a draft s
   assert.equal(m.stateOf(null).text, "No worktree or tab");
 });
 
+test("remote branches: the same one on two remotes, and names with slashes", () => {
+  assert.deepEqual([...m.parseRemotes("c1 refs/remotes/origin/me/app-1\nc2 refs/remotes/fork/me/app-1\nc3 refs/remotes/origin/b\n\n")], [["me/app-1", " c1 c2"], ["b", " c3"]]);
+  assert.equal(m.parseRemotes("").size, 0);
+});
+
 test("stages follow the worktree to the checks", () => {
   assert.deepEqual(m.stagesOf(null), ["none", "none", "none", "none"]);
   assert.deepEqual(m.stagesOf({ tree: {}, ahead: 2, pull: null }), ["done", "done", "none", "none"]);

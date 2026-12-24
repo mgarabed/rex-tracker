@@ -1,5 +1,5 @@
 // Writes a frame of the demo as a picture, to look at without a terminal, and for the README:
-//   node scripts/preview.js 156x68 "down down enter" out.png [light]
+//   node scripts/preview.js 156x68 "down down enter" out.png [light|github|solarized]
 // What the terminal draws in its own font is in the board's monospaced one here, as far as that has the characters.
 import { writeFileSync } from "node:fs";
 import { Board } from "../src/board.js";
@@ -9,12 +9,12 @@ import { glyphs } from "../src/text.js";
 import { theme } from "../src/theme.js";
 import { FONTS } from "../src/type.js";
 import { draw } from "../src/view.js";
+import { LIGHTS } from "./lights.js";
 
-const LIGHT = { bg: "#fafafa", fg: "#383a42", red: "#e45649", green: "#50a14f", yellow: "#c18401", blue: "#4078f2", cyan: "#0184bc" };
 const [size = "120x50", keys = "", out = "preview.png", light] = process.argv.slice(2);
 const [W, H] = size.split("x").map(Number);
 const { cw, ch } = { cw: 16, ch: 34 };
-const look = { cw, ch, colors: theme(light ? LIGHT : {}), spin: 5 };
+const look = { cw, ch, colors: theme(LIGHTS[light]), spin: 5 };
 
 const board = new Board(demo());
 draw(board, W, H, look);

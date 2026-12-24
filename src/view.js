@@ -87,7 +87,7 @@ function header(f, board) {
   let x = tabs + 4;
   VIEWS.forEach(([view, label], n) => {
     const on = view === board.view;
-    if (on) f.box("tab", x, 22, wide[n], 48, Z.row, { fill: C.selected, radius: 12 });
+    if (on) f.box("tab", x, 22, wide[n], 48, Z.row, { fill: C.tab, radius: 12 });
     f.text(x + 22, MIDDLE, label, on ? C.fg : C.muted, TYPE.bar);
     f.hit(x, 0, wide[n], TOP, "view", view).shape = { x, y: 22, w: wide[n], h: 48, radius: 12 };
     x += wide[n];

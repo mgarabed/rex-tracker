@@ -7,6 +7,7 @@ const URGENCY = ["blocked", "error", "working", "done", "idle"];
 // A command that can't start still opens a tab, so it is watched until its agent says something or this long has passed.
 const LOOK_MS = 500;
 const LOOKS = 10;
+const SHOWN_MS = 100; // between looks at whether the app has shown a tab
 
 const list = (v) => (Array.isArray(v) ? v : []); // Lua has one kind of table, so an empty list arrives as {}
 
@@ -27,6 +28,21 @@ export function terminalsOf(rows, own) {
     agents: others.filter((t) => t.status).map((t) => ({ pane: t.block, status: t.status, since: t.since })),
     spaces: [{ id: "rex", tabs: [...tabs.values()] }],
   };
+}
+
+// The app to show a tab in. A Mac and a phone can both be connected, so it is the one the board is being used from, which
+// Rex calls the owner of its pane. Failing that, the last to connect of those showing the board's session, then of all.
+export function appOf(clients, self) {
+  const apps = list(clients).filter((c) => c.info?.kind === "app" && c.connection_state === "connected")
+    .sort((a, b) => (Date.parse(b.connected_at) || 0) - (Date.parse(a.connected_at) || 0));
+  return apps.find((c) => c.client_id === self?.owner) ?? apps.find((c) => list(c.session_ids).includes(self?.session)) ?? apps[0] ?? null;
+}
+
+// Rex's own words for why a tab wasn't shown.
+function refusal(r) {
+  if (r.missing) return "The rex command isn't on your PATH.";
+  const said = safe(r.stderr).trim().replace(/^Error: /, "");
+  return said ? `Rex didn't show the tab: ${said}` : "Rex didn't show the tab.";
 }
 
 export class Rex {
@@ -84,12 +100,37 @@ export class Rex {
     return said || `It ended with exit code ${terminal.exit.exit_code}.`;
   }
 
-  // Shows a tab. Only the app can switch to another session, so there it can only be made the active one. Resolves to what
-  // to say about it: { text, bad }, or null.
-  async go(terminal, session) {
-    const r = await this.run("rex", ["focus", terminal.block, "-s", terminal.session]);
-    if (r.code !== 0) return { text: "That tab has closed.", bad: true };
-    if (terminal.session === session) return null;
-    return { text: `It's in another session${terminal.sessionName ? `, ${safe(terminal.sessionName)}` : ""}, and is the active tab there.`, bad: false };
+  // Shows a terminal's tab. Every app chooses for itself what it shows, so the app is asked, which it only allows with
+  // Remote Control on. Resolves to null, or to why the tab isn't showing.
+  async go({ session, block }) {
+    const before = await this.read();
+    if (!before) return "Rex isn't answering.";
+    const terminal = before.terminals.get(block);
+    if (!terminal) return "That tab has closed."; // the app would say nothing
+    const listed = await this.run("rex", ["client", "ls", "--json"]);
+    let clients;
+    try {
+      clients = listed.code === 0 && JSON.parse(listed.stdout).clients;
+    } catch {
+      clients = null;
+    }
+    if (!clients) return refusal(listed);
+    const app = appOf(clients, before.self);
+    if (!app) return "No Rex app is connected, so there is nowhere to show the tab.";
+    const r = await this.run("rex", ["-C", app.client_id, "do", "session.select", `session_id=${session}`, `window_id=${terminal.window}`]);
+    if (r.code !== 0) return /remote control/i.test(r.stderr) ? "To go to tabs, turn on Remote Control in Rex's settings, under General." : refusal(r);
+    // The app can also agree and do nothing. When it does show a tab, it makes it the session's active one.
+    for (let n = 0; n < LOOKS; n++) {
+      if (n) await this.wait(SHOWN_MS);
+      const now = await this.read();
+      if (!now) continue;
+      const there = now.terminals.get(block);
+      if (!there) return "That tab has closed.";
+      if (!there.active) continue;
+      // The right pane, when the tab is split. This comes last: it changes the active tab for every app, shown or not.
+      await this.run("rex", ["focus", block, "-s", session]);
+      return null;
+    }
+    return "Rex didn't show the tab.";
   }
 }

@@ -37,6 +37,9 @@ package.path = os.getenv("HOME") .. "/.config/rex/rex-tracker/lua/?.lua;" .. pac
 require("rex_tracker.setup"){}
 ```
 
+To go to an item's tab from the board, turn on Remote Control in Rex's settings, under General. It is off by default, and lets
+anything that can run `rex` control the app. The board never changes it, and says so when it is off.
+
 Then choose **Beads Board Beside This Pane** or **Beads Board in a New Tab** from a pane in your project. If Rex can't find
 Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
 
@@ -53,7 +56,7 @@ Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-trac
 | `space`, `page up` | Scroll the item |
 | `/` | Filter the list by id or title |
 | `b` | Build. `↵` then runs the command shown |
-| `g` | Go to the item's tab |
+| `g` | Go to the item's tab, in any session. Needs [Remote Control](#install) |
 | `o` | Open its pull request in the browser |
 | `y` | Copy its id |
 | `f` | On the map: fold or unfold an epic |
@@ -139,6 +142,7 @@ showing, and restart themselves in the same pane, on the same view and item. The
 | `gh pr list` | Every minute while something is in progress; merged ones at most every 5 minutes, or when an open one goes |
 | `gh pr view` | For a `pr_url` that isn't in those lists, on github.com or the project's own site only |
 | `rex window new`, with your agent's command | When you build, in an interactive shell, so that your `~/.zshrc` or `~/.bashrc` is read. If it couldn't start, its tab is closed and its error is shown |
+| `rex client ls`, `rex -C APP do session.select`, `rex focus` | When you go to a tab: finds the app you are using the board from, has it show the tab, then picks the item's pane. `src/read.lua` also runs before and after, to see that it did |
 | Node, on the board itself | When the board's own files have changed: a trial of the new version, on the demo |
 
 While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
@@ -146,7 +150,7 @@ still updates files of its own in `.beads`. Nothing is sent anywhere except by `
 
 ## Limits
 
-- A board can't make Rex switch to another session. Going to a tab in one makes it the active tab there, and says so.
+- Going to a tab needs Remote Control turned on in Rex. Without it, the board says so and stays where it is.
 - Its text is drawn as pictures, so the terminal can't find or select it, and `rex capture` doesn't show it. Drag over it to
   copy it. What the fonts lack, such as emoji and Japanese, and the live screens on the wall are in the terminal's own font.
 - It needs a terminal with Kitty graphics, and is only tested in Rex (Server 1.1.0-preview.2) on a Mac.

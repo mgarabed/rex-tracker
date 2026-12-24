@@ -1,10 +1,11 @@
 // What the board knows about one project. All of it is read live and none is saved. Programs are run with `run`, so
 // test/store.test.js can answer for them.
-import { basename, bdProblem, itemIn, parseIds, parseItems, parseWorktrees } from "./model.js";
+import { basename, bdProblem, itemIn, parseIds, parseItems, parseRemotes, parseWorktrees } from "./model.js";
 import { Pulls } from "./pulls.js";
 import { safe } from "./text.js";
 
 const ITEMS_MS = 10000; // bd's own reads rewrite its files, so watching the folder would never settle
+const CAUGHT_UP_MS = 5000;
 const TERMINALS_MS = 2000;
 const SCREENS_MS = 3000;
 const HIDDEN = 5; // how many times slower while the board's tab isn't the one showing
@@ -30,8 +31,11 @@ export class Store {
     this.requests = new Pulls(async (args) => {
       const r = await run("gh", args, { cwd: this.project.main }); // no gh, no login or no GitHub remote: no pull requests
       return r.code === 0 ? r.stdout : null;
+    }, async (branches) => {
+      const r = await run("git", ["for-each-ref", "--format=%(objectname) %(refname)", ...branches.map((b) => `refs/remotes/*/${b}`)], { cwd: this.project.main });
+      return r.code === 0 ? parseRemotes(r.stdout) : null;
     }, now);
-    this.reading = new Set(); // which kinds of read are running
+    this.reading = new Map(); // kind of read -> the one that is running
     this.last = { items: -Infinity, terminals: -Infinity, screens: -Infinity };
     this.queue = Promise.resolve();
     this.sent = new Map(); // id -> when Build last started it
@@ -59,16 +63,14 @@ export class Store {
     this.project = { main: this.worktrees[0].path, name: basename(this.worktrees[0].path) };
   }
 
-  // One kind of read at a time: a slow one must not pile up behind itself.
-  async once(kind, read) {
-    if (this.reading.has(kind)) return;
-    this.reading.add(kind);
+  // One kind of read at a time: a slow one must not pile up behind itself. Resolves when the one that is running is done.
+  once(kind, read) {
+    const running = this.reading.get(kind);
+    if (running) return running;
     this.last[kind] = this.now();
-    try {
-      await read();
-    } finally {
-      this.reading.delete(kind);
-    }
+    const next = read().finally(() => this.reading.get(kind) === next && this.reading.delete(kind));
+    this.reading.set(kind, next);
+    return next;
   }
 
   // Called every second or so. `wall` says whether the screens are being looked at. Nothing stops while the board is hidden,
@@ -110,6 +112,20 @@ export class Store {
     });
   }
 
+  // The user came back to the board. Reads are slower while its tab isn't showing, so catch up.
+  back() {
+    if (!this.project) return;
+    this.requests.back();
+    if (this.now() - this.last.items > CAUGHT_UP_MS) this.refresh();
+  }
+
+  // Everything again, GitHub too, however new it is.
+  async renew() {
+    this.requests.renew();
+    await Promise.all([this.refresh(), this.readTerminals()]);
+    if (!this.problem) await this.readPulls();
+  }
+
   async countCommits(items) {
     const ids = items.map((i) => i.id);
     const base = this.worktrees[0].branch;
@@ -121,10 +137,10 @@ export class Store {
   }
 
   // `progress` is given by the board, which joins the items with what is known so far.
-  readPulls() {
+  async readPulls() {
     if (!this.settings.github || !this.progress) return;
     return this.once("pulls", async () => {
-      await this.requests.read(this.progress, this.ahead.size > 0);
+      await this.requests.read(this.progress);
       this.changed();
     });
   }

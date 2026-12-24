@@ -231,6 +231,28 @@ describe("an open board", { concurrency: true, skip: !process.execve && "this No
     assert.equal(await b.ended, 0);
   });
 
+  test("lights what is under the pointer, and nothing once the pointer is outside the pane", { timeout: 30000 }, async (t) => {
+    const b = await open(t);
+    const shapes = () => [...b.out.matchAll(/\x1b\]22;(\w+)/g)].map((m) => m[1]);
+    b.child.stdin.write("1\x1b[6;34;16t\x1b[?1016;2$y");
+    await b.until(() => b.out.includes("\x1b[?1016h"));
+    const move = (x) => { // down the rows of the list
+      for (let y = 10; y < 30; y++) b.child.stdin.write(`\x1b[<35;${x};${y * 34 + 9}M`);
+    };
+    move(1);
+    await b.until(() => shapes().at(-1) === "pointer");
+    move(0); // the first pixel, where Rex puts a pointer that is to the left of the pane
+    await b.until(() => shapes().at(-1) === "default");
+    const drawn = b.log().length;
+    move(0);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(shapes().at(-1), "default");
+    assert.equal(b.log().length, drawn);
+    b.child.stdin.write("\x03");
+    assert.equal(await b.ended, 0);
+    assert.match(b.out, /\x1b\[\?1016l/);
+  });
+
   test("restarts into code that works, as the same process and on the same view", { timeout: 30000 }, async (t) => {
     const b = await open(t);
     edit(b.root, "src/app.js", (s) => s.replace("log(`${board.view}", "log(`${board.note?.text} ${board.view}"));

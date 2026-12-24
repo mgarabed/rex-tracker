@@ -1,7 +1,7 @@
 // The board in a terminal: joins the store, the board's state and the screen, and answers keys, clicks and resizes.
 import { spawn } from "node:child_process";
 import { Board } from "./board.js";
-import { ASK_CELL, ASK_COLORS, Input } from "./input.js";
+import { ASK_CELL, ASK_COLORS, ASK_PIXELS, Input } from "./input.js";
 import { run, running } from "./run.js";
 import { Screen } from "./screen.js";
 import { Pointer, show } from "./select.js";
@@ -14,7 +14,7 @@ const NOTE_MS = 5000;
 const PAUSE_MS = 150; // how long the selection rests on an item before its text is read
 const SETTLED_MS = 150; // how long after the last resize everything is drawn again
 const TAP_MS = 110; // the least a click shows as pressed before it does something
-const STILL_MS = 3000; // a terminal doesn't say that the pointer has left, so a still one stops lighting things
+const STILL_MS = 3000; // a terminal may not say that the pointer has left, so a still one stops lighting things
 const TRIAL_MS = 15000; // how long new code has to show that it starts
 const ANSWER_MS = 300; // how long the terminal has to say what its cells and colours are
 
@@ -22,7 +22,7 @@ const DEMO = "This is the demo, so there is nothing to open.";
 
 // The other screen, no cursor, mouse with every move, focus reports and marked pastes.
 const START = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?1004h\x1b[?2004h";
-const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b]22;default\x1b\\\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
+const END = "\x1b_Ga=d,d=A,q=2\x1b\\\x1b[?2026l\x1b[?2004l\x1b[?1004l\x1b]22;default\x1b\\\x1b[?1016l\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
 
 // Hands something to a program of the computer's own.
 function hand(command, args, input) {
@@ -44,6 +44,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
   let [settling, resting, noting, held, still] = [];
   let tap = null; // a click that is being shown before it is done: { what, timer }
   let [pressedAt, over22] = [0, false];
+  let [cell, pixels] = [null, false]; // what the terminal said of its cells' size, and of giving the mouse in pixels
 
   // ---- drawing: at most one frame at a time, and none while the terminal is still busy with the last
 
@@ -148,18 +149,27 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     after();
   }
 
-  function point({ mouse, x, y }) {
+  // Has the mouse in pixels, once the terminal has said that it can and how big its cells are.
+  function measure() {
+    if (!pixels || !cell) return;
+    if (!input.grid) stdout.write("\x1b[?1016h");
+    input.grid = { ...cell, W: stdout.columns, H: stdout.rows };
+  }
+
+  function point({ mouse, x, y, outside }) {
     if (!frame) return;
     clearTimeout(still);
     still = setTimeout(leave, STILL_MS);
     if (mouse === "move") {
       const was = lit()?.hit;
-      pointer.at = { x, y };
+      pointer.at = outside ? null : { x, y };
       return void (lit()?.hit !== was && soon());
     }
     if (mouse === "press") return (pressedAt = Date.now()), pointer.press(frame, x, y), soon();
+    const moved = pointer.at?.x !== x || pointer.at.y !== y;
     pointer.at = { x, y };
-    if (mouse === "drag") return pointer.drag(frame, x, y), soon();
+    if (mouse === "drag") return void (moved && (pointer.drag(frame, x, y), soon()));
+    if (outside) pointer.at = null;
     const { click, text } = pointer.release(frame) ?? {};
     if (click) tap = { what: click, timer: setTimeout(tapDone, Math.max(0, TAP_MS - (Date.now() - pressedAt))) };
     if (text) act.copy(text);
@@ -185,11 +195,15 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
       look = { ...look, colors: theme(found) };
       soon();
     } else if (e.cell?.cw && e.cell.ch) {
-      let { cw, ch } = e.cell;
+      let { cw, ch } = (cell = e.cell);
+      measure();
       while (ch < 26) [cw, ch] = [cw * 2, ch * 2]; // some terminals give half of a sharp screen's pixels
       look = { ...look, cw, ch };
       ready = true;
       soon();
+    } else if (e.pixels) {
+      pixels = true;
+      measure();
     } else if (e.focus === false) leave();
     else if (e.focus) {
       stdout.write(ASK_COLORS); // the theme may have changed
@@ -207,6 +221,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
   // While a pane is being resized each size is drawn. Once it stops, everything is sent again to be sure.
   stdout.on("resize", () => {
     stdout.write(ASK_CELL);
+    measure();
     pointer.clear();
     screen.reset();
     soon();
@@ -273,7 +288,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
 
   stdin.setEncoding("utf8");
   stdin.setRawMode?.(true);
-  stdout.write(START + ASK_COLORS + ASK_CELL);
+  stdout.write(START + ASK_COLORS + ASK_CELL + ASK_PIXELS);
   setTimeout(() => {
     ready = true;
     after();

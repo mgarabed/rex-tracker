@@ -82,7 +82,7 @@ export class Screen {
     return [id, out];
   }
 
-  draw({ pics, texts, W, H }) {
+  draw({ pics, cells, W, H }) {
     let out = `\x1b[?2026h\x1b[?7l${this.stale}`; // one step for the terminal, and no wrapping at the edge
     this.stale = "";
     const now = new Map();
@@ -108,18 +108,18 @@ export class Screen {
       out += graphics(`a=d,d=I,q=2,i=${id}`);
       this.forget(key);
     }
-    out += this.text(texts, W, H);
+    out += this.text(cells, W, H);
     out += "\x1b[0m\x1b[?7h\x1b[?2026l";
     this.write(out);
     return out.length;
   }
 
   // Writes the cells that differ from what is there.
-  text(texts, W, H) {
+  text(cells, W, H) {
     const grid = Array.from({ length: H }, () => new Array(W).fill(BLANK));
-    for (const { x, y, s, c, b, bg } of texts) {
+    for (const { x, y, s, c } of cells) {
       if (y < 0 || y >= H) continue;
-      const style = `${b ? "1;" : ""}38;2;${rgb(c).join(";")}${bg ? `;48;2;${rgb(bg).join(";")}` : ""}`;
+      const style = `38;2;${rgb(c).join(";")}`;
       let at = x;
       for (const [g, w] of glyphs(safe(s))) {
         if (at >= 0 && at + w <= W) {

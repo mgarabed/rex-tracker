@@ -14,7 +14,7 @@ const HIDDEN = 5; // how many times slower while the board's tab isn't the one s
 // Changes whenever a file the board is made of does. Null when they can't be read, as when the folder is gone.
 export function stamp(root = ROOT) {
   try {
-    const inside = ["bin", "src"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true }).map((name) => join(dir, name)));
+    const inside = ["bin", "fonts", "src"].flatMap((dir) => readdirSync(join(root, dir), { recursive: true }).map((name) => join(dir, name)));
     return ["package.json", ...inside].filter((path) => !/(?:^|[\\/])\.|~$/.test(path)).flatMap((path) => {
       const s = statSync(join(root, path));
       return s.isFile() ? [`${path} ${s.mtimeMs} ${s.size}`] : [];

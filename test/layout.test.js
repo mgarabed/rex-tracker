@@ -4,62 +4,63 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Board } from "../src/board.js";
 import { demo } from "../src/demo.js";
+import { ROW } from "../src/frame.js";
 import { width } from "../src/text.js";
 import { theme } from "../src/theme.js";
 import { draw } from "../src/view.js";
 
 const look = { cw: 16, ch: 34, colors: theme() };
-const INSIDE = { chip: 1, button: 1, glyph: 1, dots: 1, tab: 1, node: 2, screen: 2, row: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
-const SOLID = new Set(["glyph", "dots", "chart", "links", "down"]); // text can't be over these
+const INSIDE = { code: 1, button: 1, glyph: 1, dots: 1, caret: 1, tab: 1, node: 2, screen: 2, row: 2, sheet: 2, field: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
+const SOLID = new Set(["glyph", "dots", "links", "down", "hair", "scrollbar", "caret"]); // text can't be over these
+// Text starts on a whole pixel, so it can be off by half of one, which is up to 0.7 units.
+const SIDE = 4; // the least between text and the side of its box
+
+const overlap = (a, b, by = 0.7) => a.x < b.x + b.w - by && b.x < a.x + a.w - by && a.y < b.y + b.h - by && b.y < a.y + a.h - by;
+const within = (a, b, side = 0, by = 0.1) => a.x >= b.x + side - by && a.x + a.w <= b.x + b.w - side + by && a.y >= b.y - by && a.y + a.h <= b.y + b.h + by;
+
+// Where the letters of each part of a text are, from the top of a capital to the bottom of a "g". In the terminal's font
+// they don't fill their cell either.
+const inks = (f) => f.texts.flatMap((t) => t.parts.map((p) => (p.cells
+  ? { t, s: p.s, x: p.x, w: p.cells * f.cell, y: p.y - 13, h: 26, cells: true }
+  : { t, s: p.s, x: p.x, w: p.w, y: p.y - 0.38 * t.size, h: 0.95 * t.size })));
 
 function problems(f, board) {
   const out = [];
-  const cells = new Map();
-  for (const t of f.texts) {
-    const w = width(t.s);
-    if (t.x < 0 || t.x + w > f.W || t.y < 0 || t.y >= f.H || !Number.isInteger(t.x) || !Number.isInteger(t.y)) out.push(`off the pane: "${t.s}" at ${t.x},${t.y}`);
-    for (let x = t.x; x < t.x + w; x++) {
-      const other = cells.get(`${x},${t.y}`);
-      if (other) out.push(`"${t.s}" over "${other.s}"`);
-      cells.set(`${x},${t.y}`, t);
-    }
+  const pane = { x: 0, y: 0, w: f.w, h: f.h };
+  const ink = inks(f);
+  ink.forEach((a, n) => {
+    if (!within(a, pane)) out.push(`off the pane: "${a.s}" at ${a.x},${a.y}`);
+    for (const b of ink.slice(n + 1)) if (overlap(a, b)) out.push(`"${a.s}" over "${b.s}"`);
+  });
+  for (const { x, y, s } of f.cells) if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || y >= f.H || x + width(s) > f.W) out.push(`not on the cells: "${s}" at ${x},${y}`);
+  for (const p of f.pics) {
+    if (![p.x, p.y, p.c, p.r].every(Number.isInteger) || p.x < 0 || p.y < 0 || p.x + p.c > f.W || p.y + p.r > f.H) out.push(`a picture off the pane: ${p.key}`);
   }
   for (const s of f.shapes) {
-    if (s.x < 0 || s.x + s.w > f.W || s.y < 0 || s.y + s.h > f.H || !(s.w > 0)) out.push(`${s.kind} off the pane`);
-    for (const t of f.texts) {
-      const w = width(t.s);
-      if (t.x >= s.x + s.w || t.x + w <= s.x) continue;
-      const cross = (y) => t.y + 0.08 < y && t.y + 0.92 > y;
-      const over = t.y + 0.01 < s.y + s.h && t.y + 0.99 > s.y;
-      if (s.kind === "hair") {
-        if (cross(s.y)) out.push(`a line through "${t.s}"`);
-      } else if (SOLID.has(s.kind)) {
-        if (over) out.push(`"${t.s}" over ${s.kind}`);
-      } else if (cross(s.y) || cross(s.y + s.h)) out.push(`the edge of ${s.kind} through "${t.s}"`);
-      else if (over && (t.x < s.x + 1 || t.x + w > s.x + s.w - 1)) out.push(`"${t.s}" on the side of ${s.kind}`);
+    if (!within(s, pane) || !(s.w > 0) || !(s.h > 0)) out.push(`${s.kind} off the pane`);
+    for (const t of ink) {
+      if (!overlap(t, s)) continue;
+      if (SOLID.has(s.kind)) out.push(`"${t.s}" over ${s.kind}`);
+      else if (!within(t, s, SIDE, t.cells ? 1.5 : 0.1)) out.push(`"${t.s}" over the edge of ${s.kind}`);
     }
   }
-  const shapes = f.shapes.filter((s) => s.kind !== "hair");
-  shapes.forEach((a, n) => {
-    for (const b of shapes.slice(n + 1)) {
-      if (a.x >= b.x + b.w - 0.01 || b.x >= a.x + a.w - 0.01 || a.y >= b.y + b.h - 0.01 || b.y >= a.y + a.h - 0.01) continue;
-      const [big, small] = a.w * a.h >= b.w * b.h ? [a, b] : [b, a];
-      if ([a.kind, b.kind].includes("links")) {
-        if (![a.kind, b.kind].includes("lane")) out.push(`links over ${a.kind} or ${b.kind}`);
+  f.shapes.forEach((a, n) => {
+    for (const b of f.shapes.slice(n + 1)) {
+      if (!overlap(a, b, 0.1)) continue;
+      const kinds = [a.kind, b.kind];
+      if (kinds.includes("links")) {
+        if (!kinds.includes("lane")) out.push(`links over ${kinds.join(" or ")}`);
         continue;
       }
-      const within = small.x >= big.x && small.x + small.w <= big.x + big.w && small.y >= big.y - 0.01 && small.y + small.h <= big.y + big.h + 0.01;
-      if (!within || !(INSIDE[small.kind] < INSIDE[big.kind])) out.push(`${small.kind} over ${big.kind}`);
+      const [big, small] = a.w * a.h >= b.w * b.h ? [a, b] : [b, a];
+      if (!within(small, big) || !(INSIDE[small.kind] < INSIDE[big.kind])) out.push(`${small.kind} over ${big.kind}`);
     }
   });
-  // What lights up under the pointer covers whole words, and stays on the pane.
+  // What lights up under the pointer covers whole words, and stays on the pane. Text the terminal draws can be half a cell off
+  // its line, and so a little over or under the light.
   for (const { shape: s, what } of f.hits) {
-    if (s.x < 0 || s.x + s.w > f.W || s.y < 0 || s.y + s.h > f.H || s.w < 2) out.push(`the light on ${what} off the pane`);
-    for (const t of f.texts) {
-      const w = width(t.s);
-      if (t.y + 0.5 < s.y || t.y + 0.5 > s.y + s.h || t.x >= s.x + s.w || t.x + w <= s.x) continue;
-      if (t.x < s.x || t.x + w > s.x + s.w) out.push(`the light on ${what} ends in "${t.s}"`);
-    }
+    if (!within(s, pane) || s.w < 2 * f.cell || s.h < ROW) out.push(`the light on ${what} off the pane, or too small`);
+    for (const t of ink) if (overlap(t, s) && !within(t.cells ? { ...t, y: s.y, h: 1 } : t, s, SIDE)) out.push(`the light on ${what} ends in "${t.s}"`);
   }
   const stops = board.stops();
   if (stops.length && !stops.includes(board.selected) && !board.reading) out.push(`${board.selected} is selected, and not in this view`);
@@ -82,9 +83,11 @@ const AWKWARD = [
 ];
 const PROJECTS = { demo: undefined, awkward: AWKWARD, empty: [], one: [long(3, { status: "open" })] };
 
-function check(board, W, H, how) {
+const CELLS = [look, { ...look, cw: 15, ch: 36 }, { ...look, cw: 21, ch: 43 }, { ...look, cw: 13, ch: 27 }];
+
+function check(board, W, H, how, look = CELLS[(W + H) % CELLS.length]) {
   const found = problems(draw(board, W, H, look), board);
-  assert.deepEqual(found.slice(0, 5), [], `${board.view} at ${W}x${H}, ${how}`);
+  assert.deepEqual(found.slice(0, 5), [], `${board.view} at ${W}x${H}, cells of ${look.cw}x${look.ch}, ${how}`);
 }
 
 for (const [name, rows] of Object.entries(PROJECTS)) {
@@ -133,7 +136,7 @@ test("random keys, clicks, wheels, resizes and failed reads", () => {
 
 test("a pane that is too small, or a project that can't be read, says so", () => {
   const board = new Board(demo());
-  for (const [W, H] of [[1, 1], [20, 5], [39, 60], [200, 8]]) draw(board, W, H, look);
+  for (const [W, H] of [[1, 1], [20, 5], [39, 60], [200, 8]]) assert.ok(draw(board, W, H, look).cells.length);
   const data = Object.assign(demo({ rows: [] }), { loaded: false, problem: { kind: "no-beads", text: "No beads database here." } });
   const f = draw(new Board(data), 60, 30, look);
   assert.ok(f.texts.some((t) => t.s === "No beads database here."));

@@ -1,73 +1,81 @@
 // The map: items in columns by how many steps they are from being able to start, with lines from each to what it unblocks.
+import { ROW, Z } from "./frame.js";
 import { hintOf, stateOf } from "./model.js";
 import { curve } from "./raster.js";
-import { cut, width, wrap } from "./text.js";
+import { wrapped } from "./text.js";
 import { mix } from "./theme.js";
+import { TYPE } from "./type.js";
 
-const NODE = 28; // columns
-const GAP = 7;
-const ROWS = 4; // from one box to the next
+const [NODE, HIGH] = [344, 96]; // an item's box
+const [COLUMN, STEP] = [452, 120]; // from one box to the next
+const PAD = 48;
+const LANE = 20; // from an epic's items to its box
+const HEAD = 60; // the columns' names
 
-export function map(f, board, { x, w, top: first, bottom }) {
+export function map(f, board, { x, w, top, bottom }) {
   const { C } = f;
-  const top = first + f.pad;
   const { layout, byId, lit } = board;
   if (!layout.nodes.length && !layout.lanes.length) {
-    wrap("No open items depend on each other yet. Link two with bd dep add.", w - 4).forEach((s, i) => f.text(x + 2, top + 1 + i, s, C.muted));
+    const lines = wrapped("No open items depend on each other yet. Link two with bd dep add.", w - 64, ({ s }) => f.measure(s));
+    lines.forEach(({ s, glue }, i) => f.text(x + 32, top + 44 + i * 42, s, C.muted, { ...TYPE.body, glue }));
     return;
   }
-  const node = Math.min(NODE, w - 10);
-  const column = node + GAP;
-  const y0 = top + 2; // under the columns' names
-  const room = bottom - y0 - 1;
-  const shown = Math.max(1, Math.floor((w + 1) / column));
-  const row = (y) => Math.round(y * ROWS);
+  const column = Math.round(COLUMN / f.cell) * f.cell; // whole cells, so that scrolling needs no new pictures
+  const shown = Math.max(1, Math.floor((w - 2 * PAD + column - NODE) / column));
+  // Text the terminal draws has to be on a cell, and there is no room here for it to be off by half of one. When there is
+  // some, everything goes on cells.
+  const grid = [...layout.nodes, ...layout.lanes].some(({ id }) => f.parts(`${byId.get(id)?.title ?? ""}${id}`, TYPE.small).some((p) => p.cells));
+  const place = (y) => (grid ? Math.round(y * 4) * ROW : y * STEP);
+  const y0 = grid ? Math.ceil((top + 92 + TITLE - ROW / 2) / ROW) * ROW + ROW / 2 - TITLE : top + 92;
+  const clip = { from: top + HEAD, to: bottom - 6 };
+  const room = clip.to - y0;
 
-  // ---- scrolling: whole columns, and rows
+  // ---- scrolling: whole columns, and whole cells down
   const selected = board.boxes().find((b) => b.id === board.selected);
   if (selected && board.reveal) {
     board.mapX = Math.max(selected.x - shown + 1, Math.min(selected.x, board.mapX));
-    const at = row(selected.y);
-    if (at - 2 < board.mapY) board.mapY = at - 3;
-    if (at + 5 > board.mapY + room) board.mapY = at + 5 - room;
+    const at = place(selected.y);
+    board.mapY = Math.min(board.mapY, Math.floor(Math.max(0, at - 84) / ROW));
+    board.mapY = Math.max(board.mapY, Math.ceil((at + HIGH + 14 - room) / ROW));
   }
   board.mapX = Math.max(0, Math.min(layout.columns - shown, board.mapX));
-  board.mapY = Math.max(0, Math.min(row(layout.height) + 1 - room, board.mapY));
-  const X = (c) => x + 3 + (c - board.mapX) * column;
-  const Y = (y) => y0 + row(y) - board.mapY;
+  board.mapY = Math.max(0, Math.min(Math.ceil((place(layout.height) - room) / ROW), board.mapY));
+  const X = (c) => x + PAD + (c - board.mapX) * column;
+  const Y = (y) => y0 + place(y) - board.mapY * ROW;
   const seen = (c) => c >= board.mapX && c < board.mapX + shown;
-  const inside = (y, h) => y >= y0 && y + h <= bottom;
+  const inside = (y, h) => y >= clip.from && y + h <= clip.to;
 
   for (let c = board.mapX; c < Math.min(layout.columns, board.mapX + shown); c++) {
-    f.text(X(c), top, c === 0 ? "Can start now" : `After ${c} ${c === 1 ? "step" : "steps"}`, C.muted);
+    f.text(X(c), top + 32, c === 0 ? "Can start now" : `After ${c} ${c === 1 ? "step" : "steps"}`, C.muted, TYPE.small);
   }
-  if (board.mapX > 0) f.text(x + 1, top, "‹", C.fg);
-  if (board.mapX + shown < layout.columns) f.right(x + w - 1, top, "›", C.fg);
+  if (board.mapX > 0) f.text(x + 16, top + 32, "‹", C.fg);
+  if (board.mapX + shown < layout.columns) f.right(x + w - 16, top + 32, "›", C.fg);
 
   // ---- the boxes around epics
   const ends = new Map(); // where the lines to and from each box meet it
   for (const lane of layout.lanes) {
+    const y = Y(lane.y);
     const [first, last] = [Math.max(lane.x, board.mapX), Math.min(lane.x + lane.w, board.mapX + shown) - 1];
     // Lines to an epic reach its first column, and lines from it start at its last.
-    ends.set(lane.id, { column: lane.x, last: lane.x + lane.w - 1, y: Y(lane.y) + (lane.folded ? 1 : 0.5) });
+    ends.set(lane.id, { column: lane.x, last: lane.x + lane.w - 1, y: y + (lane.folded ? 40 : 24), out: LANE });
     if (first > last) continue;
-    const at = Y(lane.y);
-    const left = X(first) - 2;
-    const wide = X(last) + node + 2 - left;
-    const from = Math.max(at - 0.5, y0 - 0.5);
-    const to = Math.min(at - 1 + (lane.folded ? 3.5 : row(lane.y + lane.h) - row(lane.y)), bottom - 0.5);
-    if (to - from < 2) continue;
-    f.box("lane", left, from, wide, to - from, -5, { fill: C.inset, edge: lane.id === board.selected ? C.accent : C.line, radius: 11 });
-    if (!inside(at, 1)) continue;
+    const left = X(first) - LANE;
+    const wide = X(last) + NODE + LANE - left;
+    const from = Math.max(y - 12, clip.from);
+    const to = Math.min(y - 4 + (lane.folded ? HIGH : place(lane.y + lane.h) - place(lane.y)), clip.to);
+    if (to - from < 40) continue;
+    f.box("lane", left, from, wide, to - from, Z.outer, { fill: C.inset, edge: lane.id === board.selected ? C.accent : C.line, radius: 20 });
+    if (!inside(y, 44)) continue;
     const kids = board.data.items.filter((i) => i.parent === lane.id);
     const done = `${kids.filter((i) => i.status === "closed").length}/${kids.length}`;
-    const mark = f.text(left + 2, at, lane.folded ? "▸" : "▾", C.muted) + 1;
-    const name = f.text(mark, at, cut(byId.get(lane.id)?.title ?? lane.id, wide - 8 - width(done)), C.fg, { bold: true });
-    f.text(name + 2, at, done, C.muted);
-    if (lane.folded && inside(at + 1, 1)) f.text(mark, at + 1, "folded", C.dim);
-    f.hit(left, at, wide, 1, "fold", lane.id).shape = { x: left + 1, y: at, w: wide - 2, h: 1 };
+    const end = left + wide - 20;
+    f.arrow(left + 28, y + 24, lane.folded, C.muted);
+    const name = f.text(left + 48, y + 24, f.fit(byId.get(lane.id)?.title || lane.id, end - left - 48 - 14 - f.measure(done, TYPE.tiny), TYPE.label), C.fg, TYPE.label);
+    f.text(name + 14, y + 24, done, C.muted, TYPE.tiny);
+    if (lane.folded && inside(y + 40, 36)) f.text(left + 48, y + 60, "folded", C.dim, TYPE.tiny);
+    f.hit(left, y - 12, wide, 60, "fold", lane.id).shape = { x: left + 8, y: y + 2, w: wide - 16, h: 44, radius: 12 };
   }
-  for (const n of layout.nodes) ends.set(n.id, { column: n.x, last: n.x, y: Y(n.y) + 1 });
+  for (const n of layout.nodes) ends.set(n.id, { column: n.x, last: n.x, y: Y(n.y) + HIGH / 2, out: 0 });
 
   // ---- lines. Everything in the gap between two columns is one picture.
   const gaps = new Map();
@@ -75,22 +83,27 @@ export function map(f, board, { x, w, top: first, bottom }) {
     const [a, b] = [ends.get(from), ends.get(to)];
     if (!a || !b || b.column <= a.last || !seen(a.last) || !seen(b.column)) continue;
     const near = lit.has(from) && lit.has(to);
+    const [start, end] = [{ y: a.y, out: a.out }, { y: b.y, out: b.out }];
     // A line to a column further on would run behind other boxes, so only its two ends are drawn.
-    const parts = b.column === a.last + 1 ? [[a.last, a.y, b.y]] : [[a.last, a.y, null], [b.column - 1, null, b.y]];
-    for (const [c, ay, by] of parts) gaps.set(c, [...(gaps.get(c) ?? []), { ay, by, near }]);
+    const parts = b.column === a.last + 1 ? [[a.last, start, end]] : [[a.last, start, null], [b.column - 1, null, end]];
+    for (const [c, a, b] of parts) gaps.set(c, [...(gaps.get(c) ?? []), { a, b, near }]);
   }
+  const between = column - NODE;
   for (const [c, lines] of gaps) {
-    const ys = lines.flatMap((l) => [l.ay, l.by]).filter((y) => y !== null);
-    const from = Math.max(y0, Math.floor(Math.min(...ys)) - 1);
-    const to = Math.min(bottom, Math.ceil(Math.max(...ys)) + 1);
+    const ys = lines.flatMap((l) => [l.a?.y, l.b?.y]).filter((y) => y !== undefined);
+    const from = Math.max(clip.from, Math.min(...ys) - 4);
+    const to = Math.min(clip.to, Math.max(...ys) + 4);
     if (to <= from) continue;
-    const key = [...lines.map((l) => `${l.ay === null ? "" : l.ay - from}>${l.by === null ? "" : l.by - from}${l.near}`), C.accent, C.line].join();
-    f.picture("links", X(c) + node, from, GAP, to - from, -4, key, (q, px, py) => {
-      const [x0, x1] = [px(X(c) + node), px(X(c) + node + GAP)];
-      for (const l of [...lines].sort((a, b) => a.near - b.near)) {
-        const points = l.by === null ? [[x0, py(l.ay)], [x0 + f.cw * 2, py(l.ay)]] : l.ay === null ? [[x1 - f.cw * 2, py(l.by)], [x1, py(l.by)]]
-          : curve([x0, py(l.ay)], [x1, py(l.by)]);
-        q.line(points, (l.near ? 3 : 2) * f.u, l.near ? C.accent : C.input);
+    const left = X(c) + NODE;
+    const key = ["links", ...lines.map(({ a, b, near }) => [a && `${a.y - from}/${a.out}`, b && `${b.y - from}/${b.out}`, near]), C.accent, C.input].join();
+    f.shapes.push({ kind: "links", x: left, y: from, w: between, h: to - from });
+    f.place(key, left, from, between, to - from, Z.inner, (q, px, py) => {
+      for (const { a, b, near } of [...lines].sort((a, b) => a.near - b.near)) {
+        const start = a && [px(left + a.out), py(a.y)];
+        const end = b && [px(left + between - b.out), py(b.y)];
+        const stub = 32 * f.u;
+        const points = !b ? [start, [start[0] + stub, start[1]]] : !a ? [[end[0] - stub, end[1]], end] : curve(start, end);
+        q.line(points, (near ? 4 : 3) * f.u, near ? C.accent : C.input);
       }
     });
   }
@@ -98,23 +111,25 @@ export function map(f, board, { x, w, top: first, bottom }) {
   // ---- items
   for (const n of layout.nodes) {
     const y = Y(n.y);
-    if (!seen(n.x) || !inside(y - 0.5, 3)) continue;
+    if (!seen(n.x) || !inside(y, HIGH)) continue;
     const item = byId.get(n.id);
     const on = n.id === board.selected;
     const far = !lit.has(n.id); // not on a path through the selected item
     const [word, color] = standing(board, item, C);
     const faded = (c) => (far ? mix(C.inset, c, 0.5) : c);
-    const left = X(n.x);
-    f.box("node", left, y - 0.5, node, 3, -3, { fill: on ? C.box : C.bg, edge: on ? C.accent : far || color === C.muted ? C.input : color, stroke: on ? 3 : 1.6 });
-    const id = f.text(left + 2, y, cut(item.id, node - 4), faded(C.fg));
-    f.right(left + node - 2, y, cut(word, left + node - 3 - id), faded(color));
-    f.text(left + 2, y + 1, cut(item.title, node - 4), faded(C.text));
-    f.hit(left, y, node, 2, "open", n.id).shape = { x: left, y: y - 0.5, w: node, h: 3 };
+    const [left, right] = [X(n.x), X(n.x) + NODE];
+    f.box("node", left, y, NODE, HIGH, Z.row, { fill: on ? C.box : C.bg, edge: on ? C.accent : far || color === C.muted ? C.input : color, stroke: on ? 4 : 2, radius: 16 });
+    const id = f.text(left + 18, y + 31, f.fit(item.id, NODE - 36, TYPE.node), faded(C.fg), TYPE.node);
+    f.right(right - 18, y + 31, f.fit(word, right - 18 - 12 - id, TYPE.tiny), faded(color), TYPE.tiny);
+    f.text(left + 18, y + TITLE, f.fit(item.title, NODE - 36, TYPE.small), faded(C.text), TYPE.small);
+    Object.assign(f.hit(left, y, NODE, HIGH, "open", n.id).shape, { radius: 16 });
   }
-  if (layout.rest && y0 + row(layout.height) + 2 < bottom) {
-    f.text(x + 2, bottom - 1, cut(`${layout.rest} more open ${layout.rest === 1 ? "item isn't" : "items aren't"} linked to anything`, w - 4), C.dim);
+  if (layout.rest && y0 + place(layout.height) + 40 < bottom) {
+    f.text(x + 32, bottom - 34, f.fit(`${layout.rest} more open ${layout.rest === 1 ? "item isn't" : "items aren't"} linked to anything`, w - 64, TYPE.small), C.muted, TYPE.small);
   }
 }
+
+const TITLE = 65; // from a box's top to the middle of its title
 
 // One or two words on where an item is, and their colour.
 function standing(board, item, C) {

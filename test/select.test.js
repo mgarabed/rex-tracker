@@ -9,9 +9,11 @@ import { theme } from "../src/theme.js";
 import { draw } from "../src/view.js";
 
 const look = { cw: 16, ch: 34, colors: theme() };
+// Text on lines 34 apart, in a font whose letters are as wide as a cell, so that a cell is a letter.
+const LETTER = { font: "mono", size: 16 / 0.6 };
 const frame = (texts, W = 40, H = 10) => {
   const f = new Frame(W, H, look);
-  for (const [x, y, s, glue] of texts) f.text(x, y, s, undefined, { glue });
+  for (const [x, y, s, style] of texts) f.text(x * 16, y * 34 + 17, s, undefined, { ...LETTER, ...style });
   return f;
 };
 const pull = (f, x0, y0, x1, y1) => textIn(f, markOf(f, { x: x0, y: y0 }, { x: x1, y: y1 }));
@@ -25,8 +27,20 @@ test("text: part of a line, several lines, and either way round", () => {
   assert.equal(pull(f, 20, 5, 30, 8), "");
 });
 
+test("text: narrow and wide letters are taken by where they are", () => {
+  const f = new Frame(40, 4, look);
+  const end = f.text(32, 51, "illicit WWW"); // a cell holds two or three of the first letters, and less than one of the last
+  const all = f.spread(f.texts[0]);
+  assert.ok(Math.abs(all.at(-1)[1] + all.at(-1)[2] - end) < 0.001);
+  assert.equal(pull(f, 0, 1, 39, 1), "illicit WWW");
+  for (let x = 2; x * 16 < end; x++) {
+    const here = all.filter(([, at, w]) => at + w / 2 >= x * 16 && at + w / 2 <= x * 16 + 16).map(([g]) => g).join("");
+    assert.equal(pull(f, x, 1, x, 1), here.trimEnd());
+  }
+});
+
 test("text: lines the board wrapped are one line again", () => {
-  const f = frame([[2, 0, "say it"], [2, 1, "again, inter", " "], [2, 2, "nationally", ""], [2, 3, "next"]]);
+  const f = frame([[2, 0, "say it"], [2, 1, "again, inter", { glue: " " }], [2, 2, "nationally", { glue: "" }], [2, 3, "next"]]);
   assert.equal(pull(f, 0, 0, 39, 3), "say it again, internationally\nnext");
   assert.equal(pull(f, 9, 1, 39, 2), "internationally");
 });
@@ -34,12 +48,29 @@ test("text: lines the board wrapped are one line again", () => {
 test("wrapping says how each line goes on", () => {
   const all = "a few words and averyveryverylongone, `x`";
   for (let room = 3; room < 50; room++) assert.equal(flow([{ s: all }], room).map((l) => (l.glue ?? "") + l.map((p) => p.s).join("")).join(""), all);
+  const f = new Frame(10, 10, look);
+  const mixed = "ミルク and `x` 👍🏽 naïve";
+  for (let room = 90; room < 700; room += 7) {
+    const lines = flow([{ s: mixed }], room, ({ s }) => f.measure(s));
+    for (const l of lines) assert.ok(f.measure(l[0].s) <= room);
+    assert.equal(lines.map((l) => (l.glue ?? "") + l[0].s).join(""), mixed);
+  }
 });
 
 test("text: a wide character is taken from either half, once", () => {
-  const f = frame([[0, 0, "a日本b"]]);
+  const f = frame([]);
+  f.print(0, 0, "a日本b", "#ffffff");
   assert.equal(pull(f, 2, 0, 3, 0), "日本");
   assert.equal(pull(f, 0, 0, 1, 0), "a日");
+});
+
+test("text: what a font lacks is drawn by the terminal, on its cells, and copied with the rest", () => {
+  const f = new Frame(40, 4, look);
+  const end = f.text(37, 60, "Café ミルク 👍🏽 done");
+  assert.deepEqual(f.cells.map(({ y, s }) => [y, s]), [[1, "ミルク 👍🏽"]]);
+  assert.deepEqual(f.pics.map((p) => /sans 26 #\w+ (.*?) -?\d+ \d+ \d+ \d+$/.exec(p.key)[1]), ["Café ", " done"]);
+  assert.ok(Math.abs(end - 37 - f.measure("Café ミルク 👍🏽 done")) < 1);
+  assert.equal(pull(f, 0, 1, 39, 1), "Café ミルク 👍🏽 done");
 });
 
 test("a selection stays in the part it began in", () => {
@@ -50,6 +81,8 @@ test("a selection stays in the part it began in", () => {
   assert.match(right, /Payment form/);
   assert.doesNotMatch(right, /In progress|views/);
   assert.doesNotMatch(pull(f, 2, 3, 139, 45), /Waits on/);
+  assert.match(right, /• A saved card is picked by default\n ?• PaymentForm works with the keyboard alone\n/); // as they are read
+  assert.match(right, /leave on this page\.\n\nOutcome\n/);
 });
 
 test("the build panel's error and command can be copied whole", () => {
@@ -65,22 +98,26 @@ test("the build panel's error and command can be copied whole", () => {
   }
 });
 
-test("drawing a selection adds one picture for each row with text in it", () => {
+test("drawing a selection adds a box for each line with text in it, as wide as the text", () => {
   const f = frame([[2, 0, "one"], [2, 2, "two  "]]);
   show(f, markOf(f, { x: 0, y: 0 }, { x: 39, y: 5 }));
-  assert.deepEqual(f.pics.map((p) => [p.x, p.y, p.c, p.r]), [[2, 0, 3, 1], [2, 2, 3, 1]]);
-  const g = frame([]);
-  g.text(2, 0, " code ", undefined, { bg: "#000000" });
-  const before = textIn(g, markOf(g, { x: 3, y: 0 }, { x: 4, y: 0 }));
-  const mark = markOf(g, { x: 3, y: 0 }, { x: 4, y: 0 });
-  show(g, mark);
-  assert.deepEqual(g.texts.map((t) => t.bg === g.C.marked), [false, true, true, false, false, false]);
-  assert.equal(textIn(g, mark), before);
+  const boxes = f.shapes.filter((s) => s.kind === "marked").map((s) => [s.x, s.y, s.w, s.h].map((v) => Math.round(v) + 0));
+  assert.deepEqual(boxes, [[32, 0, 48, 35], [32, 68, 48, 35]]);
+});
+
+test("every cell of every line on a page can be dragged over", () => {
+  const board = new Board(demo());
+  const f = draw(board, 140, 46, look);
+  for (const t of f.texts) {
+    const y = Math.round(t.y / 34 - 0.5);
+    const x = Math.floor((t.x + t.w / 2) / f.cell);
+    assert.ok(textIn(f, markOf(f, { x: x - 1, y }, { x: x + 1, y })), t.s);
+  }
 });
 
 test("pointer: a click, a slip of the hand, a drag, and a drag from a button", () => {
   const f = frame([[2, 0, "Go to tab"], [2, 2, "some words"]]);
-  f.hit(2, 0, 9, 1, "go");
+  f.hit(32, 0, 144, 34, "go");
   const p = new Pointer();
   const doing = (...at) => {
     p.press(f, ...at[0]);
@@ -101,7 +138,7 @@ test("pointer: a click, a slip of the hand, a drag, and a drag from a button", (
 
 test("pointer: what is under it is lit, more while pressed and until the click is done, and not while selecting", () => {
   const f = frame([[2, 0, "Go to tab"], [2, 2, "some words"]]);
-  f.hit(2, 0, 9, 1, "go");
+  f.hit(32, 0, 144, 34, "go");
   const p = new Pointer();
   const lit = () => p.hot(f) && [p.hot(f).hit.what[0], p.hot(f).pressed];
   assert.equal(lit(), null);

@@ -35,9 +35,9 @@ export function cut(text, room) {
   return `${out.trimEnd()}…`;
 }
 
-// Breaks text into lines of at most `room` cells. It takes spans, { s, code }, and returns lines of spans. Each line but the
-// first has `glue`: the space it was broken at, or nothing in the middle of a word.
-export function flow(spans, room) {
+// Breaks text into lines no wider than `room`. It takes spans, { s, code }, and returns lines of spans. Each line but the
+// first has `glue`: the space it was broken at, or nothing in the middle of a word. `size` says how wide a span is.
+export function flow(spans, room, size = ({ s }) => width(s)) {
   const words = [[]]; // a word can have several spans, like `code` with a comma after it
   const gaps = [false]; // whether the space before each word is inside code
   for (const { s, code = false } of spans) {
@@ -48,35 +48,41 @@ export function flow(spans, room) {
       } else words.at(-1).push({ s: part, code });
     }
   }
-  const lines = [[]];
-  let used = 0;
-  const put = (s, code) => {
-    const line = lines.at(-1);
-    if (line.length && line.at(-1).code === code) line.at(-1).s += s;
-    else line.push({ s, code });
-    used += width(s);
+  const joined = (line, more) => {
+    const out = [...line];
+    for (const { s, code } of more) {
+      if (out.length && out.at(-1).code === code) out[out.length - 1] = { s: out.at(-1).s + s, code };
+      else out.push({ s, code });
+    }
+    return out;
   };
-  const next = (glue) => {
-    lines.push(Object.assign([], { glue }));
-    used = 0;
+  const fits = (line) => line.reduce((sum, span) => sum + size(span), 0) <= room;
+  const lines = [];
+  let line = [];
+  let glue;
+  const next = (between) => {
+    lines.push(Object.assign(line, { glue }));
+    line = [];
+    glue = between;
   };
   words.forEach((word, n) => {
-    const size = word.reduce((sum, { s }) => sum + width(s), 0);
-    if (!size) return;
-    if (used && used + 1 + size > room) next(" ");
-    else if (used) put(" ", gaps[n]);
+    if (!word.length) return;
+    const longer = joined(line, line.length ? [{ s: " ", code: gaps[n] }, ...word] : word);
+    if (fits(longer)) return void (line = longer);
+    if (line.length) next(" ");
     for (const { s, code } of word) {
-      if (used + width(s) <= room) put(s, code);
-      else for (const [g, w] of glyphs(s)) { // longer than a line
-        if (used && used + w > room) next("");
-        put(g, code);
+      if (fits(joined(line, [{ s, code }]))) line = joined(line, [{ s, code }]);
+      else for (const [g] of glyphs(s)) { // longer than a line
+        if (line.length && !fits(joined(line, [{ s: g, code }]))) next("");
+        line = joined(line, [{ s: g, code }]);
       }
     }
   });
+  lines.push(Object.assign(line, { glue }));
   return lines;
 }
 
-export const wrapped = (text, room) => flow([{ s: text }], room).map((line) => ({ s: line.map(({ s }) => s).join(""), glue: line.glue }));
+export const wrapped = (text, room, size) => flow([{ s: text }], room, size).map((line) => ({ s: line.map(({ s }) => s).join(""), glue: line.glue }));
 export const wrap = (text, room) => wrapped(text, room).map(({ s }) => s);
 
 // The last lines of a terminal's screen, without the blank ones after them.

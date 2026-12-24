@@ -2,7 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Board } from "../src/board.js";
@@ -28,7 +28,7 @@ function updater(over = {}) {
 function copy(t) {
   const root = mkdtempSync(join(tmpdir(), "board-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const part of ["bin", "src", "package.json"]) cpSync(join(ROOT, part), join(root, part), { recursive: true });
+  for (const part of ["bin", "fonts", "src", "package.json"]) cpSync(join(ROOT, part), join(root, part), { recursive: true });
   return root;
 }
 const edit = (root, path, change) => writeFileSync(join(root, path), change(readFileSync(join(root, path), "utf8")));
@@ -166,7 +166,7 @@ test("a selected item that is gone, and state that makes no sense, leave a board
   draw(board, 156, 68, { cw: 16, ch: 34, colors: theme() });
 });
 
-test("stamp: follows bin, src and package.json of its own folder, and not what editors leave there", (t) => {
+test("stamp: follows bin, fonts, src and package.json of its own folder, and not what editors leave there", (t) => {
   const root = copy(t);
   const seen = [stamp(root)];
   const differs = (yes) => {
@@ -174,7 +174,7 @@ test("stamp: follows bin, src and package.json of its own folder, and not what e
     assert.equal(next !== seen.at(-1), yes);
     seen.push(next);
   };
-  for (const path of ["bin/rex-tracker.js", "src/read.lua", "package.json"]) edit(root, path, (s) => `${s}\n`), differs(true);
+  for (const path of ["bin/rex-tracker.js", "fonts/Inter-LICENSE.txt", "src/read.lua", "package.json"]) edit(root, path, (s) => `${s}\n`), differs(true);
   writeFileSync(join(root, "README.md"), "x");
   writeFileSync(join(root, "src/.app.js.swp"), "x");
   differs(false);
@@ -209,17 +209,17 @@ describe("an open board", { concurrency: true, skip: !process.execve && "this No
     const env = { ...process.env, REX_TRACKER_LOG: log };
     const child = spawn(process.execPath, ["--import", terminal, join(root, "bin/rex-tracker.js"), "--demo"], { env, stdio: ["pipe", "pipe", "inherit"] });
     t.after(() => child.kill("SIGKILL"));
-    const b = { root, child, out: "", log: () => readFileSync(log, "utf8"), ended: new Promise((resolve) => child.on("exit", resolve)) };
+    const b = { root, child, out: "", log: () => (existsSync(log) ? readFileSync(log, "utf8") : ""), ended: new Promise((resolve) => child.on("exit", resolve)) };
     child.stdout.setEncoding("utf8").on("data", (s) => (b.out += s));
     b.until = async (what) => {
       while (!what()) assert.equal(child.exitCode, null), await new Promise((r) => setTimeout(r, 50));
     };
-    await b.until(() => b.out.includes("orchard"));
+    await b.until(() => b.log().startsWith("list ")); // its text is in pictures, so the log says what was drawn
     child.stdin.write("2");
     return b;
   }
 
-  test("keeps running when its new code is broken, and says so", { timeout: 60000 }, async (t) => {
+  test("keeps running when its new code is broken, and says so", { timeout: 30000 }, async (t) => {
     const b = await open(t);
     edit(b.root, "src/view.js", (s) => `${s}\n<<<<<<< HEAD\n`);
     await b.until(() => /The update doesn't start, so this is still the old version. SyntaxError/.test(b.log()));
@@ -231,16 +231,15 @@ describe("an open board", { concurrency: true, skip: !process.execve && "this No
     assert.equal(await b.ended, 0);
   });
 
-  test("restarts into code that works, as the same process and on the same view", { timeout: 60000 }, async (t) => {
+  test("restarts into code that works, as the same process and on the same view", { timeout: 30000 }, async (t) => {
     const b = await open(t);
-    edit(b.root, "src/view.js", (s) => s.replace("open · ", "OPEN · "));
-    await b.until(() => b.out.includes("Updated."));
+    edit(b.root, "src/app.js", (s) => s.replace("log(`${board.view}", "log(`${board.note?.text} ${board.view}"));
+    await b.until(() => /^Updated\. /m.test(b.log()));
     const [before, after] = b.out.split("\x1b[?1049l"); // the old board put the terminal back first
     assert.match(before, /\x1b_Ga=d,d=A.*\x1b\[\?1003l.*\x1b\[\?25h$/s);
     assert.match(after, /^\x1b\[\?1049h/);
-    assert.match(after, /OPEN · /);
     assert.doesNotMatch(b.out, /\x1b\[2J/);
-    assert.match(b.log().trim().split("\n").at(-1), /^map /);
+    assert.match(b.log().trim().split("\n").at(-1), /^Updated\. map /);
     b.child.stdin.write("\x03");
     assert.equal(await b.ended, 0);
   });

@@ -1,6 +1,6 @@
 # rex-tracker
 
-A beads board for the Rex terminal: a Node program, without dependencies, that draws with text and Kitty graphics.
+A beads board for the Rex terminal: a Node program, without dependencies, that draws with Kitty graphics, text included.
 `README.md` says what it does and what it runs.
 
 ## This repository is public
@@ -26,14 +26,16 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 - Never run `bd dolt remote add`, `bd dolt push`, `bd sync` or `bd export`: they can publish the backlog.
 
 ## Code
-- Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it. `board.js`
-  holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it on a `frame.js`,
-  and `screen.js` sends that to the terminal. `select.js` is the pointer: what it is over, clicks, and dragging over
-  text to copy it. `update.js` notices that the board's own files have changed. `app.js` joins them. Only `store.js`,
-  `rex.js`, `run.js`, `update.js` and `app.js` do I/O.
-- An open board restarts itself when `bin/`, `src/` or `package.json` have changed and then stayed the same for two looks. It
-  first runs its own command with `REX_TRACKER_TRIAL=1`, which draws the demo in a terminal that isn't there (`rehearse`).
-  Then `process.execve` puts the new code in its place, in the same process, with `Board.state()` in `REX_TRACKER_STATE`.
+- Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it.
+  `board.js` holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it
+  on a `frame.js`, and `screen.js` sends that to the terminal. `select.js` is the pointer: what it is over, clicks, and
+  dragging over text to copy it. `type.js` has the fonts and the sizes of text, and `font.js` reads and draws them.
+  `update.js` notices that the board's own files have changed. `app.js` joins them. Only `store.js`, `rex.js`, `run.js`,
+  `update.js` and `app.js` do I/O, and `type.js`, which reads the fonts when it is loaded.
+- An open board restarts itself when `bin/`, `fonts/`, `src/` or `package.json` have changed and then stayed the same for
+  two looks. It first runs its own command with `REX_TRACKER_TRIAL=1`, which draws the demo in a terminal that isn't there
+  (`rehearse`). Then `process.execve` puts the new code in its place, in the same process, with `Board.state()` in
+  `REX_TRACKER_STATE`.
   - New state on `Board` that a user would miss after a restart goes in `state()` and `restore()`.
   - Anything a restart would lose or leave behind goes in `occupied()`. Programs started with `run` are already counted.
 - `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
@@ -43,11 +45,18 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 - Never clear the screen: in Rex that destroys every picture. The top of `screen.js` has the rest of what was measured.
 - `frame.hit` makes something clickable, and what is clickable lights up under the pointer. Set its `shape` when that isn't the
   same as where it can be clicked.
+- Everything is placed in units, 34 to a cell's height and two to a herdr-tracker point, so it grows with the terminal's font.
+  Only `Frame` turns them into cells and pixels. The pointer, `Board`'s scrolling and the wall's screens are in cells.
+- Text is a picture: `Frame.text`, with a style from `TYPE` and `y` in the middle of the line. Measure it with `Frame.measure`
+  and cut it with `Frame.fit`, never by counting characters. What the fonts lack goes to the terminal, on the nearest cell, so
+  leave lines at least 34 apart, and 46 where that can be in several in a row.
+- Scroll by whole cells. Pictures then keep their place in their cell, and nothing has to be sent again.
 - Wrapped text carries `glue`, so that copying joins it again. `Page.words` does that; use it for anything that can wrap.
-- A picture's key must name everything that changes how it looks.
-- The look follows herdr-tracker: flat rows and thin lines, with colour only for what something means.
+- A picture's key must name everything that changes how it looks. `Frame.place` adds its offset in its first cell.
+- The look follows herdr-tracker: its sizes, flat rows and thin lines, Medium instead of bold, and colour only for what
+  something means.
 - Rex is documented. Use its docs and changelog, not its binaries.
 
 ## Checks
-`node --test` must pass before work is done. `node scripts/preview.js 156x68 "down enter" out.html` draws the demo without a
-terminal. `REX_TRACKER_LOG=FILE` writes a line about each frame.
+`node --test` must pass before work is done. `node scripts/preview.js 156x68 "down enter" out.png` draws the demo without a
+terminal, and the pictures in the README. `REX_TRACKER_LOG=FILE` writes a line about each frame.

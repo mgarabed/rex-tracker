@@ -1,75 +1,72 @@
-// The pointer: what it is over, clicks, and selecting text. The board takes the mouse, so the terminal can't do this itself, and here a selection can
-// stay in the part of the board it began in.
+// The pointer: what it is over, clicks, and selecting text. The board takes the mouse, so the terminal can't do this itself,
+// and most of the text is pictures. A selection stays in the part of the board it began in.
 //
-// A mark is { from, to, area }: two cells, and the part they are in.
-import { glyphs, safe, width } from "./text.js";
+// The pointer is in cells and text is in units. A mark is { from, to, area }: the middles of two cells, and the part they
+// are in.
+import { ROW, Z } from "./frame.js";
 
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
+const BLANK = 61; // lines further apart than this have a blank line between them when they are copied
+const GAP = 5; // text this close to the text before it goes on from it
 
 export function markOf(frame, a, b) {
   const area = frame.areaAt(a.x, a.y);
-  const to = { x: clamp(b.x, area.x, area.x + area.w - 1), y: clamp(b.y, area.y, area.y + area.h - 1) };
-  const back = to.y < a.y || (to.y === a.y && to.x < a.x);
-  return { area, from: back ? to : a, to: back ? a : to };
+  const [from, end] = [frame.point(a), frame.point(b)];
+  const to = { x: clamp(end.x, area.x, area.x + area.w), y: clamp(end.y, area.y, area.y + area.h) };
+  const back = to.y < from.y || (to.y === from.y && to.x < from.x);
+  return { area, from: back ? to : from, to: back ? from : to };
 }
 
-// What a mark covers: for each row { y, x, end, text, glue }, where `x` and `end` are around the text in it. `glue` is what
-// joins a wrapped line to the one before it, and undefined for a line of its own.
-function rowsOf(frame, { from, to, area }) {
-  const rows = [];
-  for (let y = from.y; y <= to.y; y++) {
-    const [first, last] = [y === from.y ? from.x : area.x, y === to.y ? to.x : area.x + area.w - 1];
-    const row = { y, x: first, end: first, text: "", glue: undefined };
-    const here = frame.texts.filter((t) => t.y === y && t.x >= area.x && t.x < area.x + area.w).sort((a, b) => a.x - b.x);
-    for (const t of here) {
-      if (t.glue !== undefined) row.glue = t.glue;
-      let x = t.x;
-      for (const [g, w] of glyphs(safe(t.s))) {
-        if (x + w > first && x <= last) {
-          if (!row.text) row.x = row.end = x;
-          row.text += " ".repeat(Math.max(0, x - row.end)) + g;
-          row.end = x + w;
-        }
-        x += w;
+// The lines in a mark: { y, high, x, end, text, glue }, where `x` and `end` are around the marked text, and `high` is how far
+// a line reaches from its middle. `glue` is what joins a wrapped line to the one before it, and undefined for a line of its own.
+function linesOf(frame, { from, to, area }) {
+  const lines = new Map();
+  for (const t of frame.texts) {
+    if (t.x < area.x || t.x >= area.x + area.w || t.y < area.y || t.y >= area.y + area.h) continue;
+    const line = lines.get(Math.round(t.y)) ?? { y: t.y, high: ROW / 2, all: [] };
+    line.high = Math.max(line.high, t.size * 0.65);
+    line.all.push(t);
+    lines.set(Math.round(t.y), line);
+  }
+  const out = [];
+  for (const { y, high, all } of [...lines.values()].sort((a, b) => a.y - b.y)) {
+    if (from.y > y + high || to.y < y - high) continue;
+    const first = from.y < y - high ? -Infinity : from.x - frame.cell / 2;
+    const last = to.y > y + high ? Infinity : to.x + frame.cell / 2;
+    const line = { y, high, x: 0, end: 0, text: "", glue: undefined };
+    for (const t of all.sort((a, b) => a.x - b.x)) {
+      if (t.glue !== undefined) line.glue = t.glue;
+      let begun = false;
+      for (const [g, x, w] of frame.spread(t)) {
+        if (x + w / 2 < first || x + w / 2 > last) continue;
+        const gap = x - line.end;
+        if (!line.text) line.x = x;
+        else if (!begun && !t.on && gap > GAP) line.text += " ".repeat(Math.max(1, Math.round(gap / frame.cell)));
+        begun = true;
+        line.text += g;
+        if (g.trim()) line.end = x + w;
       }
     }
-    const trimmed = row.text.trimEnd();
-    row.end -= width(row.text) - width(trimmed);
-    row.text = trimmed.trimStart();
-    row.x = Math.min(row.end, row.x + width(trimmed) - width(row.text));
-    rows.push(row);
+    line.text = line.text.trimEnd();
+    if (line.text) out.push(line);
   }
-  return rows;
+  return out;
 }
 
 // The text a mark covers. Lines the board wrapped are one line again, and the margin is left out.
 export function textIn(frame, mark) {
-  const rows = rowsOf(frame, mark);
-  const margin = Math.min(...rows.slice(1).filter((r) => r.text).map((r) => r.x));
-  let out = "";
-  rows.forEach((r, n) => {
-    if (n && r.glue !== undefined) out += r.glue + r.text;
-    else out += (n ? "\n" : "") + (n && r.text ? " ".repeat(r.x - margin) : "") + r.text;
-  });
-  return out.replace(/^\n+|\n+$/g, "");
+  const lines = linesOf(frame, mark);
+  const margin = Math.min(...lines.slice(1).map((l) => l.x));
+  return lines.reduce((out, l, n) => {
+    if (!n) return l.text;
+    if (l.glue !== undefined) return out + l.glue + l.text;
+    return `${out}${l.y - lines[n - 1].y > BLANK ? "\n\n" : "\n"}${" ".repeat(Math.round((l.x - margin) / frame.cell))}${l.text}`;
+  }, "");
 }
 
-// Draws a mark: a picture under the text, over the boxes there. Text with a background of its own gets the mark's instead.
+// Draws a mark: a box under each line's text, over the other boxes there.
 export function show(frame, mark) {
-  const color = frame.C.marked;
-  const rows = new Map(rowsOf(frame, mark).map((r) => [r.y, r]));
-  const { area } = mark;
-  frame.texts = frame.texts.flatMap((t) => {
-    const row = rows.get(t.y);
-    if (!t.bg || !row || t.x < area.x || t.x >= area.x + area.w) return [t];
-    let x = t.x;
-    return glyphs(safe(t.s)).map(([s, w]) => {
-      const part = { ...t, s, x, bg: x >= row.x && x < row.end ? color : t.bg };
-      x += w;
-      return part;
-    });
-  });
-  for (const { x, y, end } of rows.values()) frame.place(`marked ${color}`, x, y, end - x, 1, -1, 1, 1, (q) => q.rect(-2, -2, 5, 5, { fill: color }));
+  for (const { x, y, high, end } of linesOf(frame, mark)) frame.box("marked", x, y - high, end - x, 2 * high, Z.marked, { fill: frame.C.marked, radius: 0 });
 }
 
 // Tells a click from a drag. A hand that slips by one cell on a button has still clicked it.

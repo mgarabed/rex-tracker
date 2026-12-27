@@ -29,37 +29,52 @@ It sits in a pane next to your agents, and shows which of them is on which issue
 It works from 40 columns up, in softer shades of your terminal's own colours, and grows with its font size. Its text is
 in [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), which come with it. It
 never changes your items. The pictures here show a made-up project. Once it is [installed](#install), this opens it:
-`node ~/.config/rex/rex-tracker/bin/rex-tracker.js --demo`.
+`node ~/.config/rex/plugins/rex-tracker/bin/rex-tracker.js --demo`.
 
 ## Install
 
-You need Rex, Node 22.2 or later, and `bd` on your PATH. `git` adds worktrees, and `gh` adds pull requests and checks; both
-are optional. There is nothing else to install.
+You need Rex, Node 22.2 or later, and `bd` on your PATH. Installing takes `git`, which the board also uses to find worktrees.
+`gh` is optional, and adds pull requests and checks. There is nothing to build.
+
+With [rexpkg](https://github.com/bedirhangull/rexpkg), a community tool that installs Rex plugins, once the board is listed in
+its [registry](https://github.com/bedirhangull/rex-plugin-registry), which it isn't yet:
 
 ```sh
-git clone https://github.com/mgarabed/rex-tracker ~/.config/rex/rex-tracker
+rexpkg install rex-tracker
 ```
 
-To open the board from the command palette, add this to `~/.config/rex/init.lua` and run `rex config reload`:
+If you don't have rexpkg, first run `brew install bedirhangull/tap/rexpkg` and `rexpkg init`, which adds a line to your
+`init.lua`. If you installed the board by hand before, first delete its folder and its lines in `init.lua`, or it loads twice.
+
+Or by hand, which works now:
+
+```sh
+git clone https://github.com/mgarabed/rex-tracker ~/.config/rex/plugins/rex-tracker
+```
+
+Then add this to `~/.config/rex/init.lua` and run `rex config reload`:
 
 ```lua
-package.path = os.getenv("HOME") .. "/.config/rex/rex-tracker/lua/?.lua;" .. package.path
-require("rex_tracker.setup"){}
+require("plugins.rex-tracker").setup()
 ```
+
+Either way, the command palette now has two more commands. From a pane in your project, choose **Beads Board** to open it
+beside that pane, or **Beads Board in a New Tab**. No keys are bound.
 
 To go to an item's tab from the board, turn on Remote Control in Rex's settings, under General. It is off by default, and lets
 anything that can run `rex` control the app. The board never changes it, and says so when it is off.
 
-Then, from a pane in your project, choose **Beads Board** to open it beside that pane, or **Beads Board in a New Tab**. If
-Rex can't find Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
+If Rex can't find Node, give its full path, then run `rex config reload`. It is the only option here; the others are in
+[Settings](#settings).
 
-For a plugin manager, the folder's own `init.lua` returns a table with `setup`, which takes the same options and needs none.
-It adds the two commands and binds no keys.
+- With rexpkg, in `~/.config/rex/rexpkg/options.lua`: `["rex-tracker"] = { node = "/opt/homebrew/bin/node" },`
+- By hand, in `init.lua`: `require("plugins.rex-tracker").setup{ node = "/opt/homebrew/bin/node" }`
 
-On an iPad or iPhone, these ask which tab you mean, because Rex for iOS doesn't say which one you are looking at. Rex shows the
-question in all its apps, and the first answer counts. With one tab, they don't ask.
+On an iPad or iPhone, the two commands ask which tab you mean, because Rex for iOS doesn't say which one you are looking at.
+Rex shows the question in all its apps, and the first answer counts. With one tab, they don't ask.
 
-Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-tracker.js [FOLDER] [--view list|map|wall]`.
+You can also run it yourself in any Rex pane:
+`node ~/.config/rex/plugins/rex-tracker/bin/rex-tracker.js [FOLDER] [--view list|map|wall]`.
 
 ## Keys
 
@@ -151,14 +166,25 @@ Open boards read the file when they start.
 
 ## Updating
 
-Run `git pull` in the folder you cloned. Open boards notice within about ten seconds, or half a minute in a tab that isn't
-showing or when unused, and restart themselves in the same pane, on the same view and item. They say "Updated." at the bottom.
+- With rexpkg: `rexpkg update rex-tracker`.
+- By hand: `git pull` in the folder you cloned. If that changed its `init.lua` or `lua`, also run `rex config reload`, because
+  Rex loads the palette's commands from them. rexpkg does that by itself.
+
+Open boards notice within about ten seconds, or half a minute in a tab that isn't showing or when unused, and restart
+themselves in the same pane, on the same view and item. They say "Updated." at the bottom.
 
 - A board waits while you type a filter, select text or have a Build open.
 - It tries the new version first. If that doesn't start, the old one keeps running and says why at the bottom.
 - It only follows the folder it was started from: `bin`, `fonts`, `src` and `package.json`.
 - Before Node 22.15 a board can't restart itself. It asks you to quit and open it again.
-- The palette's actions are loaded by Rex. When `init.lua` or `lua` has changed, run `rex config reload`.
+
+## Uninstalling
+
+- With rexpkg: `rexpkg remove rex-tracker`. It leaves the board's options in `rexpkg/options.lua`, which you can delete.
+- By hand: delete what you added to `~/.config/rex/init.lua`, run `rex config reload`, then delete the folder you cloned.
+
+An open board keeps running until you quit it. If you made `~/.config/rex-tracker/settings.json`, delete it too. The
+board keeps no other files, and your items stay as they are.
 
 ## What it runs
 

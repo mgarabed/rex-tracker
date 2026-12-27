@@ -1,7 +1,7 @@
 # rex-tracker
 
 A beads board for the Rex terminal: a Node program, without dependencies, that draws with Kitty graphics, text included.
-`README.md` says what it does and what it runs.
+`README.md` says what it does, and `docs/reference.md` how it matches agents and pull requests to items, and what it runs.
 
 ## This repository is public
 Everything committed here can be read by anyone: code, comments, tests, screenshots and commit messages.

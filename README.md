@@ -44,6 +44,9 @@ anything that can run `rex` control the app. The board never changes it, and say
 Then choose **Beads Board Beside This Pane** or **Beads Board in a New Tab** from a pane in your project. If Rex can't find
 Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
 
+On an iPad or iPhone, these ask which tab you mean, because Rex for iOS doesn't say which one you are looking at. Rex shows the
+question in all its apps, and the first answer counts. With one tab, they don't ask.
+
 Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-tracker.js [FOLDER] [--view list|map|wall]`.
 
 ## Keys

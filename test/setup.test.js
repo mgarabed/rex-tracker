@@ -7,6 +7,7 @@ const path = (name) => fileURLToPath(new URL(name, import.meta.url));
 const lua = ["lua5.1", "luajit", "lua"].find((name) => !spawnSync(name, ["-v"]).error);
 
 test("the palette's actions open the board from the pane Rex gives, and on an iPad from the tab that is chosen", { skip: !lua && "needs Lua" }, () => {
-  const ran = spawnSync(lua, [path("setup.lua"), path("../lua/rex_tracker/setup.lua")], { encoding: "utf8" });
+  // Loaded both ways: as the README says, and through init.lua, as a plugin manager does.
+  const ran = spawnSync(lua, [path("setup.lua"), path("..")], { encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
 });

@@ -1,8 +1,11 @@
--- Runs the palette's actions with a Rex that isn't there. test/setup.test.js starts it with the path of setup.lua.
-local actions, opened, queued, asked, clients, windows, answer, fails
+-- Runs the palette's actions with a Rex that isn't there. test/setup.test.js starts it with the path of this project's folder.
+local root = arg[1]
+local actions, bound, opened, queued, asked, clients, windows, answer, fails
 
 rex = {
-  fs = { script_dir = function() return "/tracker/lua/rex_tracker" end },
+  -- As measured in Rex: the folder of the file that calls it, however that file was loaded.
+  fs = { script_dir = function() return (debug.getinfo(2, "S").source:match("^@(.*)/[^/]*$")) end },
+  bind = function(key) bound[#bound + 1] = key end,
   layout = { block = function(block) return block end },
   action = function(action) actions[action.name] = action end,
   call = function(method, args)
@@ -21,9 +24,16 @@ rex = {
   client = { queue = function(action, args) queued[#queued + 1] = { action, args } end },
 }
 
+-- The two ways to load it: the line for init.lua in the README, and a plugin manager's.
+package.path = root .. "/lua/?.lua;" .. package.path
+local function by_hand() require("rex_tracker.setup"){} end
+local function by_manager() dofile(root .. "/init.lua").setup() end
+local load = by_hand
+
 local function run(action, client, given)
-  actions, opened, queued, asked = {}, {}, {}, {}
-  dofile(arg[1]){}
+  actions, bound, opened, queued, asked = {}, {}, {}, {}, {}
+  load()
+  assert(#bound == 0, "bound a key")
   return pcall(actions[action].run, { session_id = "s", block_id = given, client_id = client, origin = "palette" })
 end
 
@@ -34,8 +44,11 @@ local function opens(name, client, given, want, to)
     local where = name .. ", " .. action .. ": "
     assert(ok, where .. tostring(err))
     assert(#opened == 1, where .. "opened " .. #opened)
-    local cwd = opened[1].layout.options.cwd
-    assert(cwd == os.getenv("HOME") .. "/work/" .. want and opened[1].layout.options.command[3] == cwd, where .. "in " .. cwd)
+    local command, cwd = opened[1].layout.options.command, opened[1].layout.options.cwd
+    local program = io.open(command[2])
+    assert(command[1] == "node" and program, where .. "runs " .. command[1] .. " " .. command[2])
+    program:close()
+    assert(cwd == os.getenv("HOME") .. "/work/" .. want and command[3] == cwd, where .. "in " .. cwd)
     assert(opened[1].anchor_id == (action == "beads_board" and want or nil), where .. "beside " .. tostring(opened[1].anchor_id))
     assert(#queued == (to and 1 or 0), where .. "went to " .. #queued)
     if to then
@@ -96,3 +109,14 @@ assert(#asked == 0)
 refuses("no pane", "mac", nil, "Open the board from a terminal")
 clients = nil
 opens("no list of apps", "ipad", "a", "a")
+
+-- A plugin manager's way adds the same two actions, and takes the same options.
+load, clients = by_manager, { { client_id = "mac", info = { platform = "macos" } } }
+opens("Mac, plugin manager", "mac", "a", "a")
+local count = 0
+for _ in pairs(actions) do count = count + 1 end
+assert(count == 2, "added " .. count .. " actions")
+load = function() dofile(root .. "/init.lua").setup{ node = "/opt/node" } end
+assert(run("beads_board", "mac", "a") and opened[1].layout.options.command[1] == "/opt/node")
+local ok, err = pcall(dofile(root .. "/init.lua").setup, { key = "b" })
+assert(not ok and err:find("key isn't an option", 1, true), tostring(err))

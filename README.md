@@ -48,6 +48,9 @@ anything that can run `rex` control the app. The board never changes it, and say
 Then, from a pane in your project, choose **Beads Board** to open it beside that pane, or **Beads Board in a New Tab**. If
 Rex can't find Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
 
+For a plugin manager, the folder's own `init.lua` returns a table with `setup`, which takes the same options and needs none.
+It adds the two commands and binds no keys.
+
 On an iPad or iPhone, these ask which tab you mean, because Rex for iOS doesn't say which one you are looking at. Rex shows the
 question in all its apps, and the first answer counts. With one tab, they don't ask.
 
@@ -150,7 +153,7 @@ showing or when unused, and restart themselves in the same pane, on the same vie
 - It tries the new version first. If that doesn't start, the old one keeps running and says why at the bottom.
 - It only follows the folder it was started from: `bin`, `fonts`, `src` and `package.json`.
 - Before Node 22.15 a board can't restart itself. It asks you to quit and open it again.
-- The palette's actions are loaded by Rex. When `lua` has changed, run `rex config reload`.
+- The palette's actions are loaded by Rex. When `init.lua` or `lua` has changed, run `rex config reload`.
 
 ## What it runs
 

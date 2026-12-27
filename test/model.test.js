@@ -334,12 +334,13 @@ const FAMILY = [
 ];
 const READY = new Set(["e-1", "e-2", "e-3", "e-4", "a-5", "a-6", "d-1"]); // bd says that epics are ready too
 
-test("epics: every open one has a row, but one in progress has it there", () => {
+test("epics: every open one and any other item with children has a row, but one in progress has it there", () => {
   const s = m.sections(FAMILY, READY, new Map());
-  assert.deepEqual(s.epics.map((i) => i.id), ["e-1", "e-2", "e-3", "e-4"]);
+  assert.deepEqual(s.epics.map((i) => i.id), ["a-5", "e-1", "e-2", "e-3", "e-4"]);
+  assert.deepEqual(s.ready.map((i) => i.id), ["a-6", "d-1"]);
   assert.deepEqual(s.progress.map((i) => i.id), ["b-1", "e-5"]);
   const working = m.sections(FAMILY, READY, new Map([["e-4", { tree: {}, pane: null }]]));
-  assert.deepEqual([working.epics.length, working.progress.some((i) => i.id === "e-4")], [3, true]);
+  assert.deepEqual([working.epics.length, working.progress.some((i) => i.id === "e-4")], [4, true]);
   assert.deepEqual(m.listEntries(s, new Set()).filter((e) => e.kind === "heading").map((e) => e.key), ["progress", "epics", "ready", "waiting", "later"]);
   assert.deepEqual(m.listEntries(s, new Set(), "TITLE E-3").map((e) => e.item?.id ?? e.key), ["epics", "e-3"]);
 });
@@ -362,7 +363,7 @@ test("epics: what is said about their progress", () => {
   assert.equal(says("e-3"), "no items yet");
   assert.equal(says("e-4"), "all done, ready to close");
   assert.equal(says("e-4", { status: "closed" }), "all done");
-  assert.equal(says("e-4", { type: "feature" }), "all done");
+  assert.equal(says("e-4", { type: "feature" }), "all done, ready to close");
 });
 
 test("epics: one with an open epic in it isn't done", () => {
@@ -375,5 +376,6 @@ test("epics: one with an open epic in it isn't done", () => {
 test("epics: a loop of parents ends, and a parent that isn't here is left out", () => {
   const items = [epic("e-1", { parent: "e-2" }), epic("e-2", { parent: "e-1" }), item("a-1", { parent: "e-1" }), item("a-2", { parent: "a-2" }), item("a-3", { parent: "gone" })];
   const all = m.families(items, new Set(["a-1"]), new Map());
+  assert.deepEqual(m.sections(items, new Set(["a-1"]), new Map()).epics.map((i) => i.id), ["e-1", "e-2"]); // a-2 is its own parent
   assert.deepEqual([...all].map(([id, f]) => [id, f.total, f.children.length]), [["e-1", 1, 2], ["e-2", 1, 1]]);
 });

@@ -110,7 +110,7 @@ function item(f, board, page, { left, room }) {
   page.gap(20);
   const buttons = [];
   if (board.can("go")) buttons.push(["Go to tab", "go", true]);
-  if (board.can("build")) buttons.push(["Build", "build", i.type !== "epic" && (!hint || hint === "build")]);
+  if (board.can("build")) buttons.push(["Build", "build", !board.families.has(i.id) && (!hint || hint === "build")]);
   if (board.can("pull")) buttons.push([`Open #${work.pull.number}`, "pull"]);
   buttons.push(["Copy id", "copy"]);
   page.add(BUTTON, (y) => {

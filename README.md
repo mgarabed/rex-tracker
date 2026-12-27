@@ -7,9 +7,10 @@ what is being worked on, what is ready and what is waiting, in a pane next to th
 
 - **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then epics, then
   ready, waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
-- **Epics.** Each open epic has a row with how many of its items are closed, and says when it is ready to close. One in
-  progress is with the other items in progress. The page of any item with children lists them and how far they have come,
-  and an item's page names its parent. Click one to open it.
+- **Epics.** Each open epic, and any other open item with children, has a row with how many of its items are closed, and
+  says when it is ready to close. One in progress is with the other items in progress. Its page lists its children and how
+  far they have come. An item with a parent has the parent's title in grey on its row, and names it on its page. Click one
+  to open it.
 - **Map.** Open items that depend on each other, in columns by how many steps they are from being able to start. Epics are
   boxes that fold. The selected item's whole path is lit.
 - **Wall.** The live screen of every item whose tab is open: those in progress, with the ones that need you first, then
@@ -107,8 +108,9 @@ It doesn't say it is complete until you close it.
 
 ## How it counts an epic's items
 
-Items at every depth count, but the epics inside an epic don't: only their items do. An epic is ready to close when all of
-those are closed and so is every epic inside it. The list, the map and an item's page have the same count.
+Items at every depth count, those with children too, but the epics inside an epic don't: only their items do. An epic is
+ready to close when all of those are closed and so is every epic inside it. The list, the map and an item's page have the
+same count.
 
 ## Hints
 

@@ -222,7 +222,7 @@ test("build: a title can't put escape sequences in the command", () => {
 
 test("epics: the keys reach their rows, and Enter opens one", () => {
   const b = board({ W: 60 });
-  press(b, "down down down down down");
+  press(b, "down down down down down down");
   assert.equal(b.selected, "app-1");
   press(b, "down down enter");
   assert.deepEqual([b.item.id, b.covered], ["app-3", true]);

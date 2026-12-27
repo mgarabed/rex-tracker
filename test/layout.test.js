@@ -325,10 +325,10 @@ test("an item's page: what is under it, and its parent, open with a click", () =
   assert.ok(!linesOf(page("a-4")).includes("Items"));
 });
 
-test("an item's page: Build is a quiet button for an epic", () => {
+test("an item's page: Build is a quiet button for an epic, or another item with children", () => {
   const board = new Board(demo());
   const solid = (id) => (board.open(id), draw(board, 60, 60, look).hits.find((h) => h.what[1]?.[0] === "build").shape.solid);
-  assert.deepEqual([solid("app-60"), solid("app-1")], [true, false]);
+  assert.deepEqual([solid("app-60"), solid("app-1"), solid("app-5")], [true, false, false]);
 });
 
 test("map: an epic's box has the same count as the list, with what is deeper in it", () => {
@@ -338,4 +338,20 @@ test("map: an epic's box has the same count as the list, with what is deeper in 
   assert.ok(says());
   board.show("map");
   assert.ok(says());
+});
+
+test("list: a row says what its item's parent is, and in progress how much under it is closed, as far as there is room", () => {
+  const rows = [
+    under("a-1", null, { issue_type: "feature", title: "Big plan" }), under("b-1", "a-1", { status: "in_progress" }), under("b-2", "b-1"),
+    under("b-3", "b-1", { status: "closed", closed_at: at }), under("b-4", "b-4"), under("b-5", "gone"),
+  ];
+  const board = new Board(demo({ rows }));
+  board.selected = "b-4";
+  const lines = linesOf(draw(board, 90, 40, look));
+  for (const line of ["No worktree or tab 1/2 · Big plan", "a-1 Big plan 1/3 1 in progress · 1 ready", "P2 b-2 Title b-2 Title b-1", "P2 b-4 Title b-4", "P2 b-5 Title b-5"]) {
+    assert.ok(lines.includes(line), `${line}\n\n${lines.join("\n")}`);
+  }
+  for (const r of rows) if (r.id !== "a-1") r.title = "A title that is much too long for its row ".repeat(4);
+  const full = linesOf(draw(new Board(demo({ rows })), 60, 40, look));
+  assert.ok(full.some((s) => /^P2 b-2 A title that is [^…]*…$/.test(s)), full.join("\n")); // the item's own title comes first
 });

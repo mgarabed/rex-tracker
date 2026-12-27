@@ -259,18 +259,19 @@ function placeOf(item, open, ready, work) {
   return item.status === "blocked" || item.blockers.some((b) => open.has(b)) ? "waiting" : "later";
 }
 
-// The board's sections.
+// The board's sections. Any item with children goes with the epics, because it is worked on in the same way.
 export function sections(items, ready, work) {
   const open = openOnes(items);
   // Closed items whose tab is still open, last closed first. A worktree alone doesn't count.
   const finished = items.filter((i) => i.status === "closed" && work.get(i.id)?.pane).sort(lastClosed)
     .map((i) => ({ ...i, waits: [], work: work.get(i.id), state: stateOf(work.get(i.id), true) }));
+  const parents = new Set(items.filter((i) => i.parent !== i.id).map((i) => i.parent));
   const out = { progress: [], finished, epics: [], ready: [], waiting: [], later: [] };
   for (const i of [...open.values()].sort(order)) {
     const place = placeOf(i, open, ready, work);
     const row = { ...i, waits: i.blockers.filter((b) => open.has(b)), work: work.get(i.id) ?? null };
     if (place === "progress") out.progress.push({ ...row, state: stateOf(row.work) });
-    else out[i.type === "epic" ? "epics" : place].push(row);
+    else out[i.type === "epic" || parents.has(i.id) ? "epics" : place].push(row);
   }
   out.progress.sort((a, b) => KINDS.indexOf(a.state.kind) - KINDS.indexOf(b.state.kind) || order(a, b));
   return out;
@@ -315,7 +316,7 @@ export function families(items, ready, work) {
 
 // How far what is under an item has come, in words.
 export function progressWords(item, family) {
-  if (family.done) return item.type === "epic" && item.status !== "closed" ? "all done, ready to close" : "all done";
+  if (family.done) return item.status !== "closed" ? "all done, ready to close" : "all done";
   const counts = [["progress", "in progress"], ["ready", "ready"], ["waiting", "waiting"], ["later", "later"]]
     .filter(([place]) => family[place]).map(([place, word]) => `${family[place]} ${word}`);
   if (counts.length) return counts.join(" · ");

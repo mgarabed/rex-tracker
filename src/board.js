@@ -84,9 +84,13 @@ export class Board {
     const folded = this.layout.lanes.filter((l) => l.folded);
     return [...this.layout.nodes, ...folded].sort((a, b) => a.x - b.x || a.y - b.y);
   }
+  // What the wall shows: a finished item stays until its tab closes, because the end of its conversation is worth reading.
+  tiles() {
+    return [...this.sections.progress, ...this.sections.finished];
+  }
   stops() {
     if (this.view === "map") return this.boxes().map((b) => b.id);
-    if (this.view === "wall") return this.sections.progress.map((i) => i.id);
+    if (this.view === "wall") return this.tiles().map((i) => i.id);
     return this.entries().filter((e) => e.kind !== "heading").map((e) => (e.kind === "row" ? e.item.id : `more:${e.key}`));
   }
 

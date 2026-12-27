@@ -134,6 +134,33 @@ test("random keys, clicks, wheels, resizes and failed reads", () => {
   }
 });
 
+test("wall: finished tiles don't change the size of the others, and can be scrolled to", () => {
+  const tiles = (board, W, H) => draw(board, W, H, look).shapes.filter((s) => s.kind === "tile").map(({ w, h }) => `${w}x${h}`);
+  const shows = (board, W, H, id) => draw(board, W, H, look).hits.some(({ what }) => what[0] === "open" && what[1] === id);
+  for (const [W, H] of [[60, 30], [140, 44], [150, 24], [200, 50]]) {
+    const [board, without] = [new Board(demo()), new Board(demo())];
+    without.data.panes = without.data.panes.filter((p) => p.pane !== "block-3");
+    without.update();
+    for (const b of [board, without]) b.show("wall");
+    assert.equal(tiles(board, W, H)[0], tiles(without, W, H)[0], `${W}x${H}`);
+    for (let i = 0; i < 9; i++) board.wheel(1, 0), draw(board, W, H, look);
+    assert.ok(shows(board, W, H, "app-31"), `${W}x${H}`);
+  }
+});
+
+test("wall: only finished items is not an empty wall", () => {
+  const board = new Board(demo());
+  const says = () => draw(board, 140, 44, look).texts.some((t) => t.s.startsWith("Nothing is in progress"));
+  board.data.items = board.data.items.filter((i) => i.status === "closed");
+  board.update();
+  board.show("wall");
+  assert.equal(says(), false);
+  check(board, 140, 44, "only finished");
+  board.data.panes = [];
+  board.update();
+  assert.equal(says(), true);
+});
+
 test("a pane that is too small, or a project that can't be read, says so", () => {
   const board = new Board(demo());
   for (const [W, H] of [[1, 1], [20, 5], [39, 60], [200, 8]]) assert.ok(draw(board, W, H, look).cells.length);

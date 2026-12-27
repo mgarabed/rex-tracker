@@ -136,7 +136,8 @@ export class Store {
     })));
   }
 
-  // `progress` is given by the board, which joins the items with what is known so far.
+  // `progress` is given by the board, which joins the items with what is known so far. Finished items aren't in it, so that
+  // GitHub isn't asked about them.
   async readPulls() {
     if (!this.settings.github || !this.progress) return;
     return this.once("pulls", async () => {
@@ -156,9 +157,10 @@ export class Store {
     });
   }
 
+  // `tiles` is given by the board too: the items on the wall.
   readScreens() {
     return this.once("screens", async () => {
-      const wanted = this.progress?.().map((i) => this.terminals.get(i.work?.pane?.pane)).filter(Boolean) ?? [];
+      const wanted = this.tiles?.().map((i) => this.terminals.get(i.work?.pane?.pane)).filter(Boolean) ?? [];
       const found = await this.rex.screens(wanted);
       if (!found || JSON.stringify([...found]) === JSON.stringify([...this.screens])) return;
       this.screens = found;

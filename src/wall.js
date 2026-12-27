@@ -1,5 +1,5 @@
-// The wall: the live screen of every item in progress. The screens are in the terminal's own font, on its own cells, so
-// everything around them is placed to suit.
+// The wall: the live screen of every item in progress, then of the finished ones whose tab is still open. The screens are in
+// the terminal's own font, on its own cells, so everything around them is placed to suit.
 import { BUTTON, ROW, Z } from "./frame.js";
 import { ago } from "./model.js";
 import { cut, wrapped } from "./text.js";
@@ -13,19 +13,21 @@ const AROUND = 7; // rows of a tile, and the gap under it, that aren't its scree
 
 export function wall(f, board, { x, w, top, bottom }) {
   const { C } = f;
-  const items = board.sections.progress;
+  const items = board.tiles();
   if (!items.length) {
     const lines = wrapped("Nothing is in progress. Build an item and its screen appears here.", w - 64, ({ s }) => f.measure(s));
     lines.forEach(({ s, glue }, i) => f.text(x + 32, top + 44 + i * 42, s, C.muted, { ...TYPE.body, glue }));
     return;
   }
   const most = Math.max(1, Math.min(4, Math.floor((w - GAP) / TILE)));
-  const across = most > 2 && items.length % most === 1 ? most - 1 : most; // no tile alone on the last row
+  // Finished tiles take no room from the others: those in progress decide the size, and the rest can be scrolled to.
+  const sizing = board.sections.progress.length || items.length;
+  const across = most > 2 && sizing % most === 1 ? most - 1 : most; // none of those alone on their last row
   const tile = Math.floor((w - 2 * GAP - GAP * (across - 1)) / across);
   const rows = Math.ceil(items.length / across);
   const first = Math.ceil((top + 16 + OVER) / ROW) * ROW - OVER; // so that the screens start on a cell
   const room = Math.floor((bottom - first) / ROW);
-  const lines = Math.max(1, Math.min(12, Math.floor(room / Math.min(rows, Math.max(1, Math.floor(room / 14)))) - AROUND));
+  const lines = Math.max(1, Math.min(12, Math.floor(room / Math.min(Math.ceil(sizing / across), Math.max(1, Math.floor(room / 14)))) - AROUND));
   const high = lines + AROUND;
   const shown = Math.max(1, Math.floor(room / high));
 

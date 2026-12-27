@@ -30,6 +30,13 @@ test("wrap: by words, and inside one only when it is longer than the line", () =
     [[{ s: "Run ", code: false }, { s: "npm", code: true }], [{ s: "test", code: true }, { s: ",", code: false }], [{ s: "then", code: false }]]);
 });
 
+test("flow: what applies to a piece stays with it, and code can keep its spaces", () => {
+  const lines = flow([{ s: "go to " }, { s: "the docs", href: "u" }], 9);
+  assert.deepEqual(lines.map((l) => l.map(({ s, href }) => [s, href])), [[["go to ", undefined], ["the", "u"]], [["docs", "u"]]]);
+  const kept = flow([{ s: "a   b    c", keep: true }], 5);
+  assert.deepEqual(kept.map((l) => [l.glue, l.map(({ s }) => s).join("")]), [[undefined, "a   b"], ["    ", "c"]]);
+});
+
 test("screens: the last lines, clean and without the blank ones after them", () => {
   assert.deepEqual(screenLines("a\n\x1b[31mb\x1b[0m  \nc\n\n \n", 2), ["b", "c"]);
 });

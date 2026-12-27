@@ -85,6 +85,50 @@ test("a selection stays in the part it began in", () => {
   assert.match(right, /leave on this page\.\n\nOutcome\n/);
 });
 
+// A page with this text, at each size. `on` gets the frame and all that can be copied from it.
+const pages = (text, sizes, on) => {
+  for (const W of sizes) {
+    const data = demo();
+    data.details.set("app-60", { data: { description: text } });
+    const board = new Board(data);
+    board.W = W;
+    board.open("app-60");
+    const f = draw(board, W, 90, look);
+    on(f, pull(f, board.split ?? 0, 3, W - 1, 87), W);
+  }
+};
+
+test("a table is copied by its cells, wrapped or not", () => {
+  const long = "some words that have to be wrapped, and `code` with them, until this is far too long for any of the panes here";
+  const text = `Before\n\n| Name | What *it* is | n |\n|---|---|--:|\n| one | ${long} | 1 |\n| | short | |\n| two \\| 2 | **x** | [3](https://example.com) |\n\nAfter`;
+  pages(text, [40, 104, 160, 240], (f, all, W) => {
+    const rows = ["Name | What it is | n", `one | ${long.replaceAll("`", "")} | 1`, " | short", "two | 2 | x | 3"].join("\n");
+    assert.ok(all.includes(`Before\n\n${rows}\n\nAfter`), `${W}: ${all}`);
+  });
+const many = `| ${"Rather long | ".repeat(6)}\n|${"---|".repeat(6)}\n| ${"several words here | ".repeat(6)}`;
+  pages(many, [40], (f, all) => assert.ok(all.includes("Rather long: several words here\n".repeat(5)), all)); // too narrow for columns
+});
+
+test("part of a table is copied from where the drag began", () => {
+  pages("| a | b | c |\n|---|---|---|\n| one | two | three |\n| four | five | six |", [100], (f) => {
+    const at = (s) => {
+      const t = f.texts.find((x) => x.s === s);
+      return [Math.floor((t.x + 2) / f.cell), Math.floor(t.y / 34)];
+    };
+    const [[x0, y0], [x1, y1]] = [at("two"), at("five")];
+    assert.equal(pull(f, x0, y0, x1 + 3, y1), "two | three\nfour | five");
+    assert.equal(pull(f, x0, y0, x0 + 2, y0), "two");
+  });
+});
+
+test("long lines of code are copied whole, with their spaces, and checkboxes as they were written", () => {
+  const code = `  if (a)  { ${"call(one,  two); ".repeat(12)}}`;
+  pages(`- [x] done\n- [ ] not done\n\n\`\`\`\nfirst\n${code}\n\`\`\``, [40, 104, 200], (f, all, W) => {
+    assert.match(all, /\[x\] +done\n *\[ \] +not done\n/);
+    assert.ok(all.includes(code.trim()), `${W}: ${all}`);
+  });
+});
+
 test("the build panel's error and command can be copied whole", () => {
   const board = new Board(demo());
   board.open("app-60");

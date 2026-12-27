@@ -19,6 +19,7 @@ export function markOf(frame, a, b) {
 
 // The lines in a mark: { y, high, x, end, text, glue }, where `x` and `end` are around the marked text, and `high` is how far
 // a line reaches from its middle. `glue` is what joins a wrapped line to the one before it, and undefined for a line of its own.
+// A line of a table has its `row`, and what is marked in each of its columns in `cells`: { text, glue }.
 function linesOf(frame, { from, to, area }) {
   const lines = new Map();
   for (const t of frame.texts) {
@@ -36,7 +37,8 @@ function linesOf(frame, { from, to, area }) {
     const line = { y, high, x: 0, end: 0, text: "", glue: undefined };
     for (const t of all.sort((a, b) => a.x - b.x)) {
       if (t.glue !== undefined) line.glue = t.glue;
-      let begun = false;
+      if (t.cell) line.row = t.cell.row;
+      let [begun, marked] = [false, ""];
       for (const [g, x, w] of frame.spread(t)) {
         if (x + w / 2 < first || x + w / 2 > last) continue;
         const gap = x - line.end;
@@ -44,8 +46,11 @@ function linesOf(frame, { from, to, area }) {
         else if (!begun && !t.on && gap > GAP) line.text += " ".repeat(Math.max(1, Math.round(gap / frame.cell)));
         begun = true;
         line.text += g;
+        marked += g;
         if (g.trim()) line.end = x + w;
       }
+      if (!t.cell || !begun) continue;
+      ((line.cells ??= [])[t.cell.col] ??= { text: "", glue: t.glue }).text += marked;
     }
     line.text = line.text.trimEnd();
     if (line.text) out.push(line);
@@ -53,12 +58,28 @@ function linesOf(frame, { from, to, area }) {
   return out;
 }
 
+// Lines of the same table row as one, with a | between its cells. What was wrapped in each cell is joined again.
+function rowsOf(lines) {
+  const out = [];
+  for (const l of lines) {
+    const row = l.row && out.at(-1)?.row === l.row ? out.pop() : { ...l, cells: [] };
+    l.cells?.forEach(({ text, glue = " " }, col) => (row.cells[col] = row.cells[col] === undefined ? text : row.cells[col] + glue + text));
+    out.push({ ...row, y: l.y });
+  }
+  return out.map((l, n) => {
+    if (!l.row) return l;
+    const from = n ? 0 : l.cells.findIndex((c) => c !== undefined); // the first can be marked from the middle
+    return { ...l, text: Array.from(l.cells, (c) => (c ?? "").trim()).slice(from).join(" | ") };
+  });
+}
+
 // The text a mark covers. Lines the board wrapped are one line again, and the margin is left out.
 export function textIn(frame, mark) {
-  const lines = linesOf(frame, mark);
+  const lines = rowsOf(linesOf(frame, mark));
   const margin = Math.min(...lines.slice(1).map((l) => l.x));
   return lines.reduce((out, l, n) => {
     if (!n) return l.text;
+    if (l.row) return `${out}${lines[n - 1].row ? "\n" : "\n\n"}${l.text}`;
     if (l.glue !== undefined) return out + l.glue + l.text;
     return `${out}${l.y - lines[n - 1].y > BLANK ? "\n\n" : "\n"}${" ".repeat(Math.round((l.x - margin) / frame.cell))}${l.text}`;
   }, "");

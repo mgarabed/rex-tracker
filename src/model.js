@@ -560,5 +560,12 @@ export function bdProblem(stderr) {
   const s = String(stderr ?? "").trim();
   if (/no beads database/i.test(s)) return { kind: "no-beads", text: "No beads database here. Run `bd init` in the project to start one." };
   if (/unknown flag/i.test(s)) return { kind: "old-bd", text: "This version of bd is too old for the board. Update bd and try again." };
+  // Since 1.4 bd refuses even to read what an older one made, until someone agrees to migrate it. Its own words leave out that
+  // there is no way back. Over a list only the first line's worth is seen, so the warning is there, before the command.
+  const [, has, wants] = /database is at (v\d+), binary expects (v\d+)/i.exec(s) ?? [];
+  if (has) {
+    return { kind: "unmigrated", text: "bd needs this backlog migrated. That can't be undone, so back up `.beads` before running `bd migrate schema`. "
+      + `Older versions of bd can't use it afterwards. Its database is at ${has}, and this bd expects ${wants}.` };
+  }
   return { kind: "error", text: s.split("\n")[0] || "bd failed without saying why." };
 }

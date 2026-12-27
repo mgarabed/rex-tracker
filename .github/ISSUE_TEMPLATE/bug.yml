@@ -35,7 +35,7 @@ body:
     attributes:
       label: bd version
       description: "`bd --version`"
-      placeholder: bd version 1.3.4
+      placeholder: bd version 1.4.2
     validations:
       required: true
   - type: input

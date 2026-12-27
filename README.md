@@ -2,8 +2,10 @@
 
 [![Tests](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml)
 
-A [beads](https://github.com/gastownhall/beads) board for the [Rex](https://www.superlogical.com/rex) terminal. It shows
-what is being worked on, what is ready and what is waiting, in a pane next to the agents doing the work.
+A [beads](https://github.com/gastownhall/beads) (`bd`) issue board for the [Rex](https://www.superlogical.com/rex) terminal.
+See which coding agent needs you, what's ready to start, and what's blocking the rest.
+
+It sits in a pane next to your agents, and shows which of them is on which issue.
 
 ![The list: items in progress, finished ones, epics with their progress and ready items, with the selected item beside them](docs/list.png)
 

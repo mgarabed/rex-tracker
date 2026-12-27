@@ -169,6 +169,8 @@ Open boards read the file when they start.
 
 ## Updating
 
+The [changelog](CHANGELOG.md) says what is new in each version.
+
 - With rexpkg: `rexpkg update rex-tracker`.
 - By hand: `git pull` in the folder you cloned. If that changed its `init.lua` or `lua`, also run `rex config reload`, because
   Rex loads the palette's commands from them. rexpkg does that by itself.

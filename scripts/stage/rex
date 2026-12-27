@@ -1,0 +1,7 @@
+#!/bin/sh
+# What the staged board runs as `rex`. It is the real one, except that Build's `claude` starts the stand-in for an agent.
+for arg; do
+  shift
+  if [ "$arg" = claude ]; then set -- "$@" "$STAGE_NODE" "$STAGE_AGENT"; else set -- "$@" "$arg"; fi
+done
+exec "$STAGE_REX" "$@"

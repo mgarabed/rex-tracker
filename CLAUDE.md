@@ -67,3 +67,5 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 ## Checks
 `node --test` must pass before work is done. `node scripts/preview.js 156x68 "down enter" out.png` draws the demo without a
 terminal, and the pictures in the README. `REX_TRACKER_LOG=FILE` writes a line about each frame.
+`node scripts/stage.js /tmp/stage` sets the demo's project up for real, in a Rex session with stand-ins for agents, to record
+the board or to try what the demo can't: going to a tab, and Build.

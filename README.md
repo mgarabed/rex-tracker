@@ -37,7 +37,7 @@ You need Rex, Node 22.2 or later, and `bd` on your PATH. Installing takes `git`,
 `gh` is optional, and adds pull requests and checks. There is nothing to build.
 
 With [rexpkg](https://github.com/bedirhangull/rexpkg), a community tool that installs Rex plugins, once the board is listed in
-its [registry](https://github.com/bedirhangull/rex-plugin-registry), which it isn't yet:
+its [registry](https://github.com/bedirhangull/rex-plugin-registry), which it isn't yet (soon!):
 
 ```sh
 rexpkg install rex-tracker

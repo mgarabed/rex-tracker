@@ -69,7 +69,12 @@ Or run it yourself in any Rex pane: `node ~/.config/rex/rex-tracker/bin/rex-trac
 
 The mouse works too: click an item, a button or a view, and scroll with the wheel. What a click would act on lights up under
 the pointer. Drag over text to copy it. A selection
-stays in its pane, and lines the board wrapped are copied as one.
+stays in its pane, and lines the board wrapped are copied as one. A table is copied with a `|` between its cells.
+
+An item's text is drawn from its Markdown: headings, lists, checkboxes, tables, quotes, code and links. A table that is too
+wide has its cells wrapped, or in a narrow pane each row becomes a list. Click a link to open it in the browser; the bottom
+line shows its address while the pointer is on it. Only `http` and `https` links open, and others have their address after
+them.
 
 ## How it finds an item's agent
 

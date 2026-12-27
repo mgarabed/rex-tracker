@@ -31,9 +31,10 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
 - Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it.
   `board.js` holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it
   on a `frame.js`, and `screen.js` sends that to the terminal. `select.js` is the pointer: what it is over, clicks, and
-  dragging over text to copy it. `type.js` has the fonts and the sizes of text, and `font.js` reads and draws them.
-  `update.js` notices that the board's own files have changed. `app.js` joins them. Only `store.js`, `rex.js`, `run.js`,
-  `update.js` and `app.js` do I/O, and `type.js`, which reads the fonts when it is loaded.
+  dragging over text to copy it. `markdown.js` reads an item's text, and `detail.js` draws what it found. `type.js` has
+  the fonts and the sizes of text, and `font.js` reads and draws them. `update.js` notices that the board's own files have
+  changed. `app.js` joins them. Only `store.js`, `rex.js`, `run.js`, `update.js` and `app.js` do I/O, and `type.js`, which
+  reads the fonts when it is loaded.
 - An open board restarts itself when `bin/`, `fonts/`, `src/` or `package.json` have changed and then stayed the same for
   two looks. It first runs its own command with `REX_TRACKER_TRIAL=1`, which draws the demo in a terminal that isn't there
   (`rehearse`). Then `process.execve` puts the new code in its place, in the same process, with `Board.state()` in
@@ -54,6 +55,8 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
   leave lines at least 34 apart, and 46 where that can be in several in a row.
 - Scroll by whole cells. Pictures then keep their place in their cell, and nothing has to be sent again.
 - Wrapped text carries `glue`, so that copying joins it again. `Page.words` does that; use it for anything that can wrap.
+- Text in a table carries `cell`, so that copying joins each cell's lines and puts a `|` between cells.
+- Links come from an item's text, so `link` in `markdown.js` decides which can be opened. Keep it to web addresses.
 - A picture's key must name everything that changes how it looks. `Frame.place` adds its offset in its first cell.
 - The look follows herdr-tracker: its sizes, flat rows and thin lines, Medium instead of bold, and colour only for what
   something means.

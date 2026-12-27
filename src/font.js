@@ -121,14 +121,16 @@ export class Font {
     return out;
   }
 
-  // Draws text from `x`, with its baseline at `y`. Returns where it ends.
-  draw(raster, x, y, text, size, color) {
+  // Draws text from `x`, with its baseline at `y`. `lean` is how far it leans over for each unit of height,
+  // around the middle of its small letters. Returns where it ends.
+  draw(raster, x, y, text, size, color, lean = 0) {
     const k = size / this.em;
+    const middle = 0.27 * this.em;
     const lines = [];
     const from = x;
     for (const char of text) {
       const glyph = this.glyphs.get(char.codePointAt(0)) ?? 0;
-      for (const [x0, y0, x1, y1] of this.outline(glyph)) lines.push([x + x0 * k, y - y0 * k, x + x1 * k, y - y1 * k]);
+      for (const [x0, y0, x1, y1] of this.outline(glyph)) lines.push([x + (x0 + (y0 - middle) * lean) * k, y - y0 * k, x + (x1 + (y1 - middle) * lean) * k, y - y1 * k]);
       x += this.advance(glyph) * k;
     }
     cover(raster, lines, [from - size, y - size * 1.3, x + size, y + size * 0.5], color);

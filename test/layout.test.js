@@ -21,7 +21,7 @@ const within = (a, b, side = 0, by = 0.1) => a.x >= b.x + side - by && a.x + a.w
 
 // Where the letters of each part of a text are, from the top of a capital to the bottom of a "g". In the terminal's font
 // they don't fill their cell either.
-const inks = (f) => f.texts.flatMap((t) => t.parts.map((p) => (p.cells
+const inks = (f) => f.texts.filter((t) => !t.drawn).flatMap((t) => t.parts.map((p) => (p.cells
   ? { t, s: p.s, x: p.x, w: p.cells * f.cell, y: p.y - 13, h: 26, cells: true }
   : { t, s: p.s, x: p.x, w: p.w, y: p.y - 0.38 * t.size, h: 0.95 * t.size })));
 
@@ -60,6 +60,12 @@ function problems(f, board) {
   // What lights up under the pointer covers whole words, and stays on the pane. Text the terminal draws can be half a cell off
   // its line, and so a little over or under the light.
   for (const { shape: s, what } of f.hits) {
+    // A link is lit as far as its text goes, because more text can follow it at once.
+    if (what[0] === "link") {
+      if (!within(s, pane)) out.push(`the light on ${what} off the pane`);
+      for (const t of ink) if (overlap(t, s) && !within(t.cells ? { ...t, y: s.y, h: 1 } : t, s, 0, 0.7)) out.push(`the light on ${what} ends in "${t.s}"`);
+      continue;
+    }
     if (!within(s, pane) || s.w < 2 * f.cell || s.h < ROW) out.push(`the light on ${what} off the pane, or too small`);
     for (const t of ink) if (overlap(t, s) && !within(t.cells ? { ...t, y: s.y, h: 1 } : t, s, SIDE)) out.push(`the light on ${what} ends in "${t.s}"`);
   }
@@ -97,6 +103,47 @@ function project(rows) {
   return Object.assign(data, terminalsOf(tabs, null), { screens });
 }
 
+// Every kind of Markdown, with long words, the terminal's own characters, and tables of all shapes.
+const word = "averyveryverylongwordwithoutanyspaces".repeat(3);
+const MARKDOWN = `# Title with [a link](https://example.com) and \`code\`
+Some **bold**, *italic*, ~~struck~~, ***both*** and [a rather long link, with \`code\` and **bold** and 日本語 in it](https://example.com/a), [x](https://example.com).
+Then https://example.com/${word}, and [local](docs/a.md).
+
+| Name | What it is | Notes | n |
+|---|:-:|---|--:|
+| one | ${"some words to wrap ".repeat(12)} | \`${word}\` | 1 |
+| 日本語のとても長いテキスト | 👍🏽 **ミルク** and \`x | y\` | [link](https://example.com), \`code\`. | 1000 |
+| | | | |
+| too | many | cells | in | this | row |
+
+| ${Array.from({ length: 14 }, (_, i) => `column ${i}`).join(" | ")} |
+|${"---|".repeat(14)}
+| ${Array.from({ length: 14 }, (_, i) => `${i} `.repeat(i)).join(" | ")} |
+
+| only a heading | ${word} |
+|---|---|
+
+> A quote, long enough to need a second line in most panes, with **bold** in it.
+> - [ ] a box
+> > | a | b |
+> > |---|---|
+> > | \`${word}\` | 日本語 |
+>
+> \`\`\`
+> ${word}
+> \`\`\`
+>
+---
+1. [x] done
+        - [ ] ${"deep and long ".repeat(9)}
+- 日本語 ${word}
+
+\`\`\`
+${" ".repeat(90)}far in ${word}
+\t日本語 ${"some code ".repeat(20)}
+\`\`\`
+>`;
+
 const CELLS = [look, { ...look, cw: 15, ch: 36 }, { ...look, cw: 21, ch: 43 }, { ...look, cw: 13, ch: 27 }];
 
 function check(board, W, H, how, look = CELLS[(W + H) % CELLS.length]) {
@@ -123,6 +170,35 @@ for (const [name, rows] of Object.entries(PROJECTS)) {
     }
   });
 }
+
+test("every width: all kinds of Markdown, scrolled from top to bottom", () => {
+  for (let W = 40; W <= 240; W += 7) {
+    const data = demo({ rows: [long(3, { status: "open", title: "Text", description: MARKDOWN })] });
+    const board = new Board(data);
+    const H = 24 + (W % 40);
+    draw(board, W, H, look);
+    board.key("enter");
+    for (let top = -1; top !== board.pageTop;) {
+      top = board.pageTop;
+      check(board, W, H, `scrolled to ${top}`);
+      board.pageTop += 5;
+      check(board, W, H, `scrolled past ${top}`);
+    }
+  }
+});
+
+test("a link says where it goes while the pointer is on it, and opens that", () => {
+  const board = new Board(demo(), { link: (to) => opened.push(to) });
+  const opened = [];
+  draw(board, 140, 80, look);
+  board.open("app-61");
+  const [link] = draw(board, 140, 80, look).hits.filter((h) => h.what[0] === "link");
+  const says = (over) => draw(board, 140, 80, { ...look, over }).texts.some((t) => t.s === "https://example.com/docs/refusals");
+  assert.equal(says(() => null), false);
+  assert.equal(says((f) => f.hits.find((h) => h.what[0] === "link").what), true);
+  board.click(link.what);
+  assert.deepEqual(opened, ["https://example.com/docs/refusals"]);
+});
 
 test("random keys, clicks, wheels, resizes and failed reads", () => {
   let seed = 7;

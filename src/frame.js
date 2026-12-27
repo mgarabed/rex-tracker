@@ -12,6 +12,7 @@ import { FONTS, TYPE, split } from "./type.js";
 
 export const ROW = 34; // the units in a cell's height
 const BASELINE = 0.36; // how far under the middle of a line its letters stand, for each unit of their size
+const LEAN = 0.18; // how far italic text leans: the fonts have no italic of their own
 const FAR = 4000; // pixels to an edge that isn't in the picture
 
 // What is over what. Text in the terminal's own font is over all of them.
@@ -26,7 +27,7 @@ export class Frame {
     this.h = H * ROW;
     this.pics = [];
     this.cells = []; // { x, y, s, c }, in cells: text the terminal draws
-    this.texts = []; // all text, for copying: { x, y, w, s, size, font, parts, glue, on }. `y` is the middle of the line
+    this.texts = []; // all text, for copying: { x, y, w, s, size, font, parts, glue, on, cell }. `y` is the middle of the line
     this.hits = []; // { x, y, w, h, what, shape }
     this.areas = [{ x: 0, y: 0, w: this.w, h: this.h }]; // the parts that text is selected in, the innermost last
     this.shapes = []; // what each picture is, for test/layout.test.js
@@ -35,7 +36,8 @@ export class Frame {
   }
 
   // ---- text. A style is one of TYPE, and can have `glue`, on a line that goes on from the one above it: what was between
-  // them. `on` is for text that goes on from the one before it on the same line, though there is a gap.
+  // them. `on` is for text that goes on from the one before it on the same line, though there is a gap. `cell` is for text in a
+  // table: { row, col }, where `row` is the same object for all of a row. `em` leans, and `strike` has a line through it.
 
   parts(text, { font }) {
     const all = split(text, font);
@@ -65,7 +67,7 @@ export class Frame {
   text(x, y, text, color = this.C.fg, style = TYPE.body) {
     const s = safe(text);
     if (!s) return x;
-    const { font, size, glue, on = false } = style;
+    const { font, size, glue, on = false, cell } = style;
     const from = Math.round(x * this.u) / this.u;
     let at = from;
     const parts = this.parts(s, style);
@@ -77,20 +79,28 @@ export class Frame {
       } else {
         p.w = FONTS[font].width(p.s, size);
         Object.assign(p, { x: at, y });
-        if (p.s.trim()) this.letters(at, y, p, color, font, size);
+        if (p.s.trim()) this.letters(at, y, p, color, style);
       }
       at += p.w;
     }
-    this.texts.push({ x: from, y, w: at - from, s, size, font, parts, glue, on });
+    this.texts.push({ x: from, y, w: at - from, s, size, font, parts, glue, on, cell });
     return at;
   }
-  letters(x, y, { s, w }, color, font, size) {
+  letters(x, y, { s, w }, color, { font, size, em, strike }) {
     const { u } = this;
     const [base, above] = [Math.round((y + size * BASELINE) * u), Math.ceil(size * 1.02 * u)]; // on whole pixels, to be sharp
     // A little more than the text is wide, for letters that lean out.
-    this.place(`text ${font} ${size} ${color} ${s}`, x - 1 / u, (base - above) / u, w + 2 / u, size * 1.32, Z.text, (q, X, Y) => {
-      FONTS[font].draw(q, Math.round(X(x)), Math.round(Y(base / u)), s, size * u, color);
+    const [lean, over] = em ? [LEAN, size * LEAN] : [0, 0];
+    this.place(`text${em ? " em" : ""}${strike ? " strike" : ""} ${font} ${size} ${color} ${s}`, x - 1 / u - over / 2, (base - above) / u, w + 2 / u + (over * 3) / 2, size * 1.32, Z.text, (q, X, Y) => {
+      const [left, line] = [Math.round(X(x)), Math.round(Y(base / u))];
+      FONTS[font].draw(q, left, line, s, size * u, color, lean);
+      if (strike) q.rect(left, line - Math.round(size * 0.28 * u), w * u, Math.max(1, Math.round(2 * u)), { fill: color });
     });
+  }
+  // What a copy has in place of something that is drawn and isn't text, from `x` and `w` wide.
+  stands(x, y, w, s) {
+    const size = w / FONTS.mono.width(s, 1);
+    this.texts.push({ x, y, w, s, size, font: "mono", parts: [{ s, x, y, w }], on: false, drawn: true });
   }
   // Text that ends at `x`. Returns where it starts.
   right(x, y, text, color, style = TYPE.body) {

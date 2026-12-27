@@ -13,6 +13,7 @@ const [TOP, BOTTOM] = [92, 62]; // how high the top line and the keys are
 const LIST_MAX = 1344; // a list wider than this has its notes too far from its titles
 export const SMALLEST = { W: 40, H: 16 }; // cells
 
+// `look.over` says what is under the pointer in a frame, because the bottom line shows where a link goes.
 export function draw(board, W, H, look) {
   const f = new Frame(W, H, look);
   const { C } = f;
@@ -24,7 +25,13 @@ export function draw(board, W, H, look) {
     return f;
   }
   header(f, board);
-  footer(f, board);
+  content(f, board);
+  footer(f, board, look.over?.(f));
+  return f;
+}
+
+function content(f, board) {
+  const { C } = f;
   const { data } = board;
   const { w } = f;
   const bottom = f.h - BOTTOM;
@@ -38,7 +45,7 @@ export function draw(board, W, H, look) {
     const lines = wrapped(text, room, ({ s }) => f.measure(s));
     lines.forEach(({ s, glue }, i) => f.text(MARGIN, top + 44 + i * 42, s, data.problem ? C.fg : C.muted, { ...TYPE.body, glue }));
     if (data.problem && data.project) f.text(MARGIN, top + 58 + lines.length * 42, f.fit(data.project.main, room, TYPE.small), C.muted, TYPE.small);
-    return f;
+    return;
   }
   // The last good items stay on screen when a later read fails.
   if (data.problem) {
@@ -72,7 +79,6 @@ export function draw(board, W, H, look) {
     const page = beside(left);
     if (board.item && (board.stops().length || board.reading)) detail(f, board, { ...page, back: null });
   }
-  return f;
 }
 
 const MIDDLE = 46; // of the top line
@@ -123,13 +129,14 @@ function field(f, board, x, w) {
   f.hit(x, 0, w, TOP, "filter").shape = { x, y: 20, w, h: 52, radius: 12 };
 }
 
-function footer(f, board) {
+function footer(f, board, over) {
   const { C } = f;
   const top = f.h - BOTTOM;
   const y = top + 32;
   const end = f.w - MARGIN;
   f.across(0, top, f.w);
   if (board.note) return void f.text(MARGIN, y, f.fit(board.note.text, end - MARGIN, TYPE.small), board.note.bad ? C.fail : C.done, TYPE.small);
+  if (over?.[0] === "link") return void f.text(MARGIN, y, f.fit(over[1], end - MARGIN, TYPE.small), C.muted, TYPE.small);
   let x = MARGIN;
   for (const [key, does] of keys(board)) {
     if (x + f.measure(key, TYPE.tiny) + 10 + f.measure(does, TYPE.tiny) > end) break;

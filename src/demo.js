@@ -18,6 +18,31 @@ Other ways to pay. They come after the new checkout is on for everyone.
 ## Notes
 The old form stays behind a switch until the numbers have held for two weeks. Run \`npm test -- payment\` before asking for a review.`;
 
+const REFUSED = `## Problem
+A refused card only says "Payment failed", so people try the **same card** again. Support gets *forty* messages a week about it.
+
+| The bank says | What it means | What we say | Try again? |
+|:--|---|---|:-:|
+| \`insufficient_funds\` | There isn't enough money in the account | There isn't enough money on this card. Try another one. | yes |
+| \`expired_card\` | The card is too old | This card has expired. | no |
+| \`do_not_honor\` | The bank **won't say why** | Your bank refused this card. Ask them, or use another. | no |
+| \`processing_error\` | Something broke on the way | It didn't go through, and nothing was taken. | yes |
+
+The codes are in [the bank's list](https://example.com/docs/refusals).
+
+## Outcome
+- [x] The bank's answer is kept with the order
+- [ ] Each code has a sentence of its own
+- [ ] ~~A link to the bank~~ Not in this version
+
+> Never say that a card was stolen, even when the bank does.
+
+---
+
+\`\`\`sh
+curl -X POST https://pay.example.com/v1/charges -d amount=1200 -d currency=eur -d source=tok_refused_insufficient_funds
+\`\`\``;
+
 const CLOSED = ["Cart totals in whole cents", "Product page", "Set up the error tracker", "Move the images to the new host", "Sign in with email",
   "Order history", "Delivery estimates", "Tax by country", "Faster first page"];
 
@@ -38,7 +63,7 @@ const OPEN = [
   ["app-52", "Upgrade the date library", 14, { priority: 3, label: "build" }],
   ["app-53", "Dark mode for the order page", 12, { priority: 4, label: "shape", type: "feature" }],
   ["app-60", "Retry a payment that timed out", 11, { priority: 1, label: "build" }],
-  ["app-61", "Say why a card was refused", 10, { priority: 1, label: "build" }],
+  ["app-61", "Say why a card was refused", 10, { priority: 1, label: "build", description: REFUSED }],
   ["app-62", "Empty basket page", 9, { label: "shape" }],
   ["app-63", "Remember the last delivery address", 9, { label: "build" }],
   ["app-64", "Explain the return window better", 8, { priority: 3, label: "shape" }],
@@ -64,9 +89,9 @@ const SCREENS = [
 // A Store that never changes. `rows`, in bd's shape, replaces the made-up items.
 export function demo({ rows = null, settings = {}, now = Date.now() } = {}) {
   const day = (n) => new Date(now - n * DAY).toISOString();
-  const row = (id, title, age, { type = "task", priority = 2, status = "open", label, parent, on = [], closed } = {}) => ({
+  const row = (id, title, age, { type = "task", priority = 2, status = "open", label, parent, on = [], closed, description } = {}) => ({
     id, title, issue_type: type, priority, status, parent, labels: label ? [label] : [], created_at: day(age), closed_at: closed === undefined ? null : day(closed),
-    dependencies: on.map((d) => ({ issue_id: id, depends_on_id: d, type: "blocks" })),
+    ...(description && { description }), dependencies: on.map((d) => ({ issue_id: id, depends_on_id: d, type: "blocks" })),
   });
   const all = rows ?? [
     ...CLOSED.map((title, n) => row(`app-${30 + n}`, title, 28 - n * 2, { status: "closed", closed: 24 - n * 2.6, parent: n ? undefined : "app-1" })),

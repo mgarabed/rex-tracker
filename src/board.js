@@ -331,6 +331,7 @@ export class Board {
     else if (what === "back") this.back();
     else if (what === "accept") this.accept();
     else if (what === "filter") this.key("/");
+    else if (what === "link") this.act.link?.(value);
     else if (what === "do") {
       const [action, id] = value;
       this.panel = null;

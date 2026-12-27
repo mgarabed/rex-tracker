@@ -24,7 +24,8 @@ what is being worked on, what is ready and what is waiting, in a pane next to th
 
 It works from 40 columns up, in softer shades of your terminal's own colours, and grows with its font size. Its text is
 in [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/), which come with it. It
-never changes your items. The pictures here show a made-up project: `rex-tracker --demo` opens it.
+never changes your items. The pictures here show a made-up project. Once it is [installed](#install), this opens it:
+`node ~/.config/rex/rex-tracker/bin/rex-tracker.js --demo`.
 
 ## Install
 

@@ -487,52 +487,6 @@ export function fields(d) {
   return all.filter(([, text]) => typeof text === "string" && text.trim()).map(([title, text]) => ({ title, text: text.trim() }));
 }
 
-// One line of Markdown as plain words.
-export const plain = (text) => text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(`+)(.+?)\1/g, "$2").replace(/(\*\*|__)(.+?)\1/g, "$2").replace(/\\([^\w\s])/g, "$1");
-
-// Markdown cut at its headings, so each can have a colour: { level, text } for a heading, { level: 0, text, code } for
-// what's under it. `code` holds the ranges of inline code. Nothing inside a fenced block counts as either.
-export function blocks(markdown) {
-  const out = [];
-  let body = [];
-  let fence = null;
-  let code = [];
-  let para = 0; // where the current paragraph starts in the body
-  let at = 0;
-  const spans = (end) => {
-    const text = body.join("\n").slice(para, end);
-    for (const m of text.matchAll(/(?<![`\\])(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g)) {
-      const start = para + m.index + m[1].length;
-      code.push([start, start + m[2].length]);
-    }
-  };
-  const flush = () => {
-    if (!fence) spans(at);
-    const text = body.join("\n");
-    if (text.trim()) out.push({ level: 0, text, code });
-    [body, code, para, at] = [[], [], 0, 0];
-  };
-  for (const l of String(markdown).replace(/\r\n?/g, "\n").split("\n")) {
-    const mark = /^\s*(`{3,}|~{3,})(.*)$/.exec(l);
-    const heading = !fence && /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/.exec(l);
-    if (heading) {
-      flush();
-      if (heading[2]) out.push({ level: heading[1].length, text: heading[2] });
-      continue;
-    }
-    const opens = !fence && mark && !(mark[1][0] === "`" && mark[2].includes("`"));
-    const closes = fence && mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim();
-    if (opens || (!fence && !l.trim())) spans(at);
-    body.push(l);
-    at += l.length + 1;
-    if (opens) fence = mark[1];
-    else if (closes) fence = null;
-    if (opens || closes || (!fence && !l.trim())) para = at;
-  }
-  flush();
-  return out;
-}
-
 // Why bd failed, for a person.
 export function bdProblem(stderr) {
   const s = String(stderr ?? "").trim();

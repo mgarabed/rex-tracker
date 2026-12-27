@@ -53,7 +53,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     if (over || !ready || !stdout.columns || !stdout.rows) return;
     if (blocked) return void (wanted = true);
     const from = performance.now();
-    frame = draw(board, stdout.columns, stdout.rows, { ...look, spin });
+    frame = draw(board, stdout.columns, stdout.rows, { ...look, spin, over: (f) => lit(f)?.hit.what });
     if (pointer.mark) show(frame, pointer.mark);
     const hot = lit();
     if (hot) frame.glow(hot.hit, hot.pressed);
@@ -93,6 +93,10 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     pull(_item, work) {
       if (store.demo) return say(DEMO);
       hand(mac ? "open" : "xdg-open", [work.pull.key]); // the address as model.js rebuilt it
+    },
+    link(address) {
+      if (store.demo) return say(DEMO);
+      hand(mac ? "open" : "xdg-open", [address]); // markdown.js only makes links of web addresses
     },
     copy(text) {
       if (mac) hand("pbcopy", [], text);
@@ -134,7 +138,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
   // ---- input
 
   // What is lit: nothing while a build is starting, because clicks do nothing then.
-  const lit = () => (board.panel?.starting ? null : pointer.hot(frame));
+  const lit = (f = frame) => (board.panel?.starting ? null : pointer.hot(f));
 
   function leave() {
     clearTimeout(still);

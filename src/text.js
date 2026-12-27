@@ -35,24 +35,34 @@ export function cut(text, room) {
   return `${out.trimEnd()}…`;
 }
 
-// Breaks text into lines no wider than `room`. It takes spans, { s, code }, and returns lines of spans. Each line but the
-// first has `glue`: the space it was broken at, or nothing in the middle of a word. `size` says how wide a span is.
-export function flow(spans, room, size = ({ s }) => width(s)) {
-  const words = [[]]; // a word can have several spans, like `code` with a comma after it
-  const gaps = [false]; // whether the space before each word is inside code
-  for (const { s, code = false } of spans) {
+// Splits spans, { s, ... }, at their spaces. A word can have several, like `code` with a comma after it. `gaps` has the space
+// before each word, which is a single one unless its span has `keep`.
+export function wordsOf(spans) {
+  const words = [[]];
+  const gaps = [null];
+  for (const { s, ...look } of spans) {
     for (const part of s.split(/(\s+)/)) {
       if (!part) continue;
       if (!part.trim()) {
-        if (words.at(-1).length) words.push([]), gaps.push(code);
-      } else words.at(-1).push({ s: part, code });
+        if (words.at(-1).length) words.push([]), gaps.push({ code: false, ...look, s: look.keep ? part : " " });
+      } else words.at(-1).push({ code: false, ...look, s: part });
     }
   }
+  return { words, gaps };
+}
+
+const alike = (a, b) => Object.keys({ ...a, ...b }).every((k) => k === "s" || a[k] === b[k]);
+
+// Breaks text into lines no wider than `room`. It takes spans, { s, ... }, and returns lines of spans, joined where all but
+// their text is the same. Each line but the first has `glue`: the space it was broken at, or nothing in the middle of a word.
+// `size` says how wide a span is.
+export function flow(spans, room, size = ({ s }) => width(s)) {
+  const { words, gaps } = wordsOf(spans);
   const joined = (line, more) => {
     const out = [...line];
-    for (const { s, code } of more) {
-      if (out.length && out.at(-1).code === code) out[out.length - 1] = { s: out.at(-1).s + s, code };
-      else out.push({ s, code });
+    for (const span of more) {
+      if (out.length && alike(out.at(-1), span)) out[out.length - 1] = { ...span, s: out.at(-1).s + span.s };
+      else out.push(span);
     }
     return out;
   };
@@ -67,14 +77,15 @@ export function flow(spans, room, size = ({ s }) => width(s)) {
   };
   words.forEach((word, n) => {
     if (!word.length) return;
-    const longer = joined(line, line.length ? [{ s: " ", code: gaps[n] }, ...word] : word);
+    const longer = joined(line, line.length ? [gaps[n], ...word] : word);
     if (fits(longer)) return void (line = longer);
-    if (line.length) next(" ");
-    for (const { s, code } of word) {
-      if (fits(joined(line, [{ s, code }]))) line = joined(line, [{ s, code }]);
-      else for (const [g] of glyphs(s)) { // longer than a line
-        if (line.length && !fits(joined(line, [{ s: g, code }]))) next("");
-        line = joined(line, [{ s: g, code }]);
+    if (line.length) next(gaps[n].s);
+    for (const span of word) {
+      if (fits(joined(line, [span]))) line = joined(line, [span]);
+      else for (const [g] of glyphs(span.s)) { // longer than a line
+        const one = [{ ...span, s: g }];
+        if (line.length && !fits(joined(line, one))) next("");
+        line = joined(line, one);
       }
     }
   });

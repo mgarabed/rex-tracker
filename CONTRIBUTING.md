@@ -41,7 +41,9 @@ ones that matter most:
 1. Work on a branch, and add a test for what you changed.
 2. Run `node --test`. It must pass. It also fails on home folders and email addresses in files and commit messages, which
    includes lines such as `Signed-off-by`.
-3. Open a pull request that links its issue and says what changed and why. If it changes how the board looks, add a picture
+3. If people who use the board will notice the change, add a line to `CHANGELOG.md`, under `## Unreleased` at the top. Add that
+   heading if it isn't there.
+4. Open a pull request that links its issue and says what changed and why. If it changes how the board looks, add a picture
    from `scripts/preview.js`.
 
 Pull requests are merged with a merge commit, so your commits stay as you wrote them. What you send is under the project's

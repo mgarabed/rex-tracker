@@ -146,11 +146,11 @@ showing, and restart themselves in the same pane, on the same view and item. The
 
 | Command | When |
 |---|---|
-| `bd --readonly list`, `ready` | Every 10 seconds |
+| `bd --readonly list`, `ready` | Within about 2 seconds of a change to the backlog, and every 5 minutes. Every 10 seconds when the board can't tell whether it changed |
 | `bd --readonly show` | When you select an item, and when it changes |
-| `git worktree list`, `git rev-list --count` | With each read of the items |
+| `git worktree list`, `git rev-list --count` | Every 10 seconds, and with each read of the items |
 | `rex do` with `src/read.lua` | Every 2 seconds: the folder and agent state of every terminal. On the wall, also the screens of the tabs it shows |
-| `git for-each-ref` | With each read of the items, while something is in progress: whether its branches were pushed |
+| `git for-each-ref` | Just after those, while something is in progress: whether its branches were pushed |
 | `gh repo view` | Before the first question to GitHub, and again after one that failed: which repository this is |
 | `gh api graphql`, for the branches of the items in progress | Every minute while checks run and for 10 minutes after a push; every 5 minutes while a pull request is open or expected; every 15 minutes when nothing was pushed or all is merged |
 | `gh api graphql`, for the newest pull requests | Every 5 minutes while an item in progress has no worktree and no pull request; every 15 minutes once that is merged |
@@ -162,8 +162,13 @@ showing, and restart themselves in the same pane, on the same view and item. The
 GitHub isn't asked anything while no item is in progress. A push, a new branch or `r` makes the board ask on its next read.
 When you come back to the board, what is asked every 5 minutes is asked again, unless that was less than a minute ago.
 
-While the board's tab isn't the one showing, it reads five times less often. `bd --readonly` doesn't change items, but bd
-still updates files of its own in `.beads`. Nothing is sent anywhere except by `gh`.
+To tell whether the backlog has changed, the board looks every 2 seconds at a small file that bd's database changes with
+every write, in `.beads/embeddeddolt`. It can't with a Dolt server, or a bd that keeps its files elsewhere. `r` always reads
+everything.
+
+While the board's tab isn't the one showing, it reads five times less often, but still notices a changed backlog as soon.
+`bd --readonly` doesn't change items, but bd still updates files of its own in `.beads`. Nothing is sent anywhere except by
+`gh`.
 
 ## Limits
 

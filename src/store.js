@@ -1,10 +1,14 @@
-// What the board knows about one project. All of it is read live and none is saved. Programs are run with `run`, so
-// test/store.test.js can answer for them.
+// What the board knows about one project. All of it is read live and none is saved. Programs are run with `run`, and files
+// read with `read`, so test/store.test.js can answer for them.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { basename, bdProblem, itemIn, parseIds, parseItems, parseRemotes, parseWorktrees } from "./model.js";
 import { Pulls } from "./pulls.js";
 import { safe } from "./text.js";
 
-const ITEMS_MS = 10000; // bd's own reads rewrite its files, so watching the folder would never settle
+const ITEMS_MS = 10000;
+const BACKLOG_MS = 2000; // how often to look whether the backlog has changed, which costs next to nothing
+const BD_MS = 300000; // how long bd can be skipped: deferred items become ready without a change
 const CAUGHT_UP_MS = 5000;
 const TERMINALS_MS = 2000;
 const SCREENS_MS = 3000;
@@ -15,8 +19,8 @@ const SENT_MS = 120000; // how long Build stays off after a press, while the age
 const problemIn = (text) => safe(String(text).split("\n").find((l) => l.trim() && !/^(?:\s|warning:)/i.test(l)));
 
 export class Store {
-  constructor({ run, rex, settings, now = Date.now, changed = () => {} }) {
-    Object.assign(this, { run, rex, now, changed, settingsOf: settings });
+  constructor({ run, rex, settings, read = (path) => readFileSync(path, "utf8"), now = Date.now, changed = () => {} }) {
+    Object.assign(this, { run, rex, read, now, changed, settingsOf: settings });
     this.project = null; // { main, name }: the first worktree
     this.settings = settings(null);
     this.problem = null; // { kind, text }
@@ -36,7 +40,8 @@ export class Store {
       return r.code === 0 ? parseRemotes(r.stdout) : null;
     }, now);
     this.reading = new Map(); // kind of read -> the one that is running
-    this.last = { items: -Infinity, terminals: -Infinity, screens: -Infinity };
+    this.held = null; // the backlog's version that `items` and `ready` are from, or null when bd has to be read
+    this.last = { items: -Infinity, backlog: -Infinity, bd: -Infinity, terminals: -Infinity, screens: -Infinity };
     this.queue = Promise.resolve();
     this.sent = new Map(); // id -> when Build last started it
   }
@@ -79,8 +84,28 @@ export class Store {
     if (!this.project) return;
     const due = (kind, ms) => this.now() - this.last[kind] >= ms * (this.hidden ? HIDDEN : 1);
     if (due("terminals", TERMINALS_MS)) this.readTerminals();
-    if (due("items", ITEMS_MS)) this.refresh();
+    if (due("items", ITEMS_MS) || this.now() - this.last.bd >= BD_MS || this.moved()) this.refresh();
     if (wall && due("screens", SCREENS_MS)) this.readScreens();
+  }
+
+  // Changes with every write to beads and with no `--readonly` read, on bd 1.3.4. Only its contents do: reads change its time.
+  // Null when it can't be told, as with a Dolt server or a bd that keeps its files elsewhere.
+  version() {
+    try {
+      const folder = resolve(this.project.main, process.env.BEADS_DIR || ".beads");
+      const { dolt_mode: mode, dolt_database: name } = JSON.parse(this.read(resolve(folder, "metadata.json")));
+      return mode === "embedded" ? this.read(resolve(folder, "embeddeddolt", name, ".dolt/noms/manifest")) || null : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Whether the backlog has changed since bd was read. It is looked at as often while the board is hidden.
+  moved() {
+    if (!this.held || this.now() - this.last.backlog < BACKLOG_MS) return false;
+    this.last.backlog = this.now();
+    const version = this.version();
+    return version !== null && version !== this.held;
   }
 
   // One bd at a time: it locks its database, and someone else may be writing.
@@ -95,15 +120,22 @@ export class Store {
     return answer;
   }
 
+  // bd is most of what a board costs, so it is skipped while the backlog hasn't changed. git is always read.
   // The last good items stay when a later read fails, and `problem` says that they are old.
   refresh() {
     return this.once("items", async () => {
       try {
-        const items = parseItems(await this.bd(["list", "--json", "--all", "-n", "0", "--brief"]));
-        const ready = parseIds(await this.bd(["ready", "--json", "-n", "0"]));
+        const version = this.version(); // before bd, so that a write during the reads is noticed next time
+        let { items, ready } = this;
+        if (!version || version !== this.held || this.now() - this.last.bd >= BD_MS) {
+          this.held = null; // until these reads have worked
+          this.last.bd = this.now();
+          items = parseItems(await this.bd(["list", "--json", "--all", "-n", "0", "--brief"]));
+          ready = parseIds(await this.bd(["ready", "--json", "-n", "0"]));
+        }
         await this.find(this.project.main);
         const ahead = await this.countCommits(items);
-        Object.assign(this, { items, ready, ahead, problem: null, loaded: true });
+        Object.assign(this, { items, ready, ahead, held: version, problem: null, loaded: true });
       } catch (e) {
         this.problem = e.kind ? e : { kind: "error", text: "Couldn't read what bd printed." };
       }
@@ -119,10 +151,15 @@ export class Store {
     if (this.now() - this.last.items > CAUGHT_UP_MS) this.refresh();
   }
 
-  // Everything again, GitHub too, however new it is.
+  // Everything again, bd and GitHub too, however new it is.
   async renew() {
     this.requests.renew();
-    await Promise.all([this.refresh(), this.readTerminals()]);
+    const items = async () => {
+      await this.reading.get("items"); // it may be one that skips bd
+      this.held = null;
+      await this.refresh();
+    };
+    await Promise.all([items(), this.readTerminals()]);
     if (!this.problem) await this.readPulls();
   }
 

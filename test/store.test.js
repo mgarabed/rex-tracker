@@ -12,9 +12,10 @@ const ok = (stdout) => ({ code: 0, stdout: typeof stdout === "string" ? stdout :
 const no = (stderr, over = {}) => ({ code: 1, stdout: "", stderr, ...over });
 const terminal = (over) => ({ block: "b1", window: "w1", session: "s", name: "app-1 One", active: false, cwd: "/r", records: {}, ...over });
 
-// A computer where every program answers from `says`: a value, or a function of the arguments.
+// A computer where every program answers from `says`: a value, or a function of the arguments. It has no files, so bd is
+// always read, until `backlog` gives it bd's.
 function computer(says = {}) {
-  const state = { calls: [], running: 0, most: 0, now: 1e6, terminals: [terminal({ block: "me", window: "w0", name: "Beads", active: true })] };
+  const state = { calls: [], files: {}, running: 0, most: 0, now: 1e6, terminals: [terminal({ block: "me", window: "w0", name: "Beads", active: true })] };
   const answers = {
     "git worktree": ok("worktree /r\nbranch refs/heads/main\n\nworktree /r/.worktrees/app-1-one\nbranch refs/heads/app-1-one\n"),
     "git rev-list": ok("3\n"), "bd list": ok(ITEMS), "bd ready": ok([{ id: "app-2" }]), "bd show": ([, , id]) => ok([{ id, description: `About ${id}` }]),
@@ -30,7 +31,11 @@ function computer(says = {}) {
     return typeof answer === "function" ? answer(args, options) : answer;
   };
   const rex = new Rex({ run, block: "me", wait: async () => {} });
-  const store = new Store({ run, rex, settings: () => ({ ...DEFAULTS }), now: () => state.now });
+  const read = (path) => {
+    if (path in state.files) return state.files[path];
+    throw new Error(`no file ${path}`);
+  };
+  const store = new Store({ run, rex, read, settings: () => ({ ...DEFAULTS }), now: () => state.now });
   store.progress = () => store.items.filter((i) => i.status === "in_progress");
   return Object.assign(state, { store, rex, answers, count: (name) => state.calls.filter((c) => c.join(" ").includes(name)).length });
 }
@@ -101,6 +106,96 @@ test("tick: reads what is due, and less often while the board's tab isn't showin
   c.terminals[0].active = false;
   await c.store.readTerminals();
   assert.deepEqual([await reads(20000), await reads(30000)], [0, 1]);
+});
+
+const META = "/r/.beads/metadata.json";
+const MANIFEST = "/r/.beads/embeddeddolt/app/.dolt/noms/manifest";
+
+// A computer with bd's files, open on its project. `reads` counts the times bd is read in a tick after `ms`.
+async function backlog() {
+  delete process.env.BEADS_DIR;
+  const c = computer();
+  c.files = { [META]: JSON.stringify({ dolt_mode: "embedded", dolt_database: "app" }), [MANIFEST]: "v1" };
+  await c.store.open("/r");
+  c.reads = async (ms) => {
+    const before = c.count("bd --readonly list");
+    c.now += ms;
+    c.store.tick();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(c.count("bd --readonly list"), c.count("bd --readonly ready"));
+    return c.count("bd --readonly list") - before;
+  };
+  return c;
+}
+
+test("an unchanged backlog: bd is skipped, and worktrees, commits and pushes are still read", async () => {
+  const c = await backlog();
+  c.store.progress = () => c.store.items.slice(0, 1).map((i) => ({ ...i, work: { tree: c.store.worktrees[1] } }));
+  c.answers["git rev-list"] = ok("4\n");
+  const git = () => ["git worktree", "git rev-list", "git for-each-ref"].map(c.count);
+  const before = git();
+  assert.equal(await c.reads(10000), 0);
+  assert.deepEqual(git(), before.map((n) => n + 1));
+  assert.deepEqual([...c.store.ahead], [["app-1-one", 4]]);
+  assert.deepEqual([c.store.items.length, c.store.ready.has("app-2"), c.store.problem], [2, true, null]);
+  c.now += 6000;
+  c.store.back();
+  assert.equal(await c.reads(0), 0);
+});
+
+test("a changed backlog: it shows within about two seconds, hidden or not", async () => {
+  const c = await backlog();
+  for (const active of [true, false]) {
+    c.terminals[0].active = active;
+    await c.store.readTerminals();
+    assert.equal(await c.reads(2000), 0);
+    c.files[MANIFEST] += "+";
+    assert.deepEqual([await c.reads(1000), await c.reads(1000), await c.reads(2000)], [0, 1, 0]);
+  }
+});
+
+test("a write while bd is being read is noticed next time", async () => {
+  const c = await backlog();
+  c.answers["bd ready"] = () => {
+    c.files[MANIFEST] = "v3";
+    return ok([]);
+  };
+  c.files[MANIFEST] = "v2";
+  assert.deepEqual([await c.reads(2000), await c.reads(2000), await c.reads(2000)], [1, 1, 0]);
+});
+
+test("an unchanged backlog is still read every 5 minutes, for deferred items, hidden or not", async () => {
+  const c = await backlog();
+  for (const active of [true, false]) {
+    c.terminals[0].active = active;
+    await c.store.readTerminals();
+    assert.deepEqual([await c.reads(299000), await c.reads(1000)], [0, 1]);
+  }
+});
+
+test("bd is read as before when its version can't be told, after a failed read, and with r", async () => {
+  const c = await backlog();
+  const { [META]: meta, [MANIFEST]: manifest } = c.files;
+  for (const files of [{ [META]: meta }, { [MANIFEST]: manifest }, { [META]: "{", [MANIFEST]: manifest }, { [META]: meta, [MANIFEST]: "" },
+    { [META]: JSON.stringify({ dolt_mode: "server", dolt_database: "app" }), [MANIFEST]: manifest }]) {
+    c.files = files;
+    assert.deepEqual([await c.reads(2000), await c.reads(8000), await c.reads(2000), await c.reads(8000)], [0, 1, 0, 1]);
+  }
+  c.files = { [META]: meta, [MANIFEST]: manifest };
+  assert.deepEqual([await c.reads(10000), await c.reads(10000)], [1, 0]);
+
+  c.answers["bd ready"] = no("Error: database is locked");
+  c.files[MANIFEST] = "v2";
+  assert.equal(await c.reads(2000), 1);
+  assert.match(c.store.problem.text, /locked/);
+  c.answers["bd ready"] = ok([]);
+  assert.deepEqual([await c.reads(2000), await c.reads(8000), await c.reads(10000)], [0, 1, 0]);
+  assert.equal(c.store.problem, null);
+
+  const before = c.count("bd --readonly list");
+  c.store.refresh(); // one that skips bd is running when r is pressed
+  await c.store.renew();
+  assert.equal(c.count("bd --readonly list"), before + 1);
 });
 
 test("tick: the wall's screens follow their tabs, slower but never stopped while the board seems hidden", async () => {

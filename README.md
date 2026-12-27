@@ -196,6 +196,7 @@ session, or tab on an iPad. Until you use the board, agent states can then be 10
 
 ## Development
 
-`node --test` runs the tests. `CLAUDE.md` has the conventions.
+`node --test` runs the tests. [CONTRIBUTING.md](CONTRIBUTING.md) says how to report a problem or send a change, and
+`CLAUDE.md` has the conventions.
 
 MIT licensed. The fonts are under the SIL Open Font License, which is beside them in `fonts`.

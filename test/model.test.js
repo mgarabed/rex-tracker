@@ -348,7 +348,7 @@ test("epics: every open one and any other item with children has a row, but one 
 test("epics: items are counted at every depth, and epics aren't", () => {
   const all = m.families(FAMILY, READY, new Map());
   const { children, ...counts } = all.get("e-1");
-  assert.deepEqual(counts, { total: 8, progress: 1, ready: 2, waiting: 1, later: 1, closed: 3, epics: 2, done: false });
+  assert.deepEqual(counts, { total: 8, progress: 1, ready: 2, waiting: 1, later: 1, closed: 3, epics: 2, done: false, held: null });
   assert.deepEqual(children.map((c) => `${c.item.id} ${c.place}`),
     ["e-2 progress", "a-5 ready", "a-3 waiting", "a-4 later", "e-3 later", "a-2 closed", "a-1 closed"]);
   assert.deepEqual([all.get("a-5").total, all.get("a-5").closed], [2, 1]);
@@ -378,4 +378,24 @@ test("epics: a loop of parents ends, and a parent that isn't here is left out", 
   const all = m.families(items, new Set(["a-1"]), new Map());
   assert.deepEqual(m.sections(items, new Set(["a-1"]), new Map()).epics.map((i) => i.id), ["e-1", "e-2"]); // a-2 is its own parent
   assert.deepEqual([...all].map(([id, f]) => [id, f.total, f.children.length]), [["e-1", 1, 2], ["e-2", 1, 1]]);
+});
+
+test("epics: one that waits, or is put off, isn't ready to close", () => {
+  const says = (over, blocker = {}) => {
+    const items = [item("e-1", { type: "feature", ...over }), closed("a-1", "e-1", 1), item("b-1", blocker), item("b-2")];
+    return m.progressWords(items[0], m.families(items, new Set(), new Map()).get("e-1"));
+  };
+  assert.equal(says({ blockers: ["b-1"] }), "all done, waiting on b-1");
+  assert.equal(says({ blockers: ["b-1", "b-2"] }), "all done, waiting on 2 items");
+  assert.equal(says({ blockers: ["b-1"] }, { status: "closed" }), "all done, ready to close");
+  assert.equal(says({ status: "blocked" }), "all done, waiting on something else");
+  assert.equal(says({ status: "deferred" }), "all done, deferred");
+  assert.equal(says({ status: "in_progress" }), "all done, ready to close");
+  assert.equal(says({ status: "closed", blockers: ["b-1"] }), "all done");
+});
+
+test("epics: one with only closed epics in it is done, though they were empty", () => {
+  const items = [epic("e-1"), epic("e-2", { parent: "e-1", status: "closed" }), epic("e-3")];
+  const all = m.families(items, new Set(), new Map());
+  assert.deepEqual(items.map((i) => m.progressWords(i, all.get(i.id))), ["all done, ready to close", "no items", "no items yet"]);
 });

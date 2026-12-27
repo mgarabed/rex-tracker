@@ -279,13 +279,14 @@ export function sections(items, ready, work) {
 
 // What is under each epic, and under any other item with children: `children`, the direct ones, as { item, place }, and how
 // many items there are at every depth, in all and in each place. Epics inside aren't counted with those: `epics` is how many
-// of them are open. `done` is when nothing under it is.
+// of them are open. `done` is when there is something under it and none of that is open. `held` says what keeps the item
+// itself from being started or closed, if something does.
 export function families(items, ready, work) {
   const open = openOnes(items);
   const byId = new Map(items.map((i) => [i.id, i]));
   const out = new Map();
   const of = (id) => {
-    if (!out.has(id)) out.set(id, { children: [], total: 0, progress: 0, ready: 0, waiting: 0, later: 0, closed: 0, epics: 0, done: false });
+    if (!out.has(id)) out.set(id, { children: [], total: 0, progress: 0, ready: 0, waiting: 0, later: 0, closed: 0, epics: 0, done: false, held: null });
     return out.get(id);
   };
   for (const item of items) {
@@ -301,8 +302,9 @@ export function families(items, ready, work) {
     }
   }
   const kind = ({ item, place }) => (place === "progress" ? KINDS.indexOf(stateOf(work.get(item.id)).kind) : 0);
-  for (const family of out.values()) {
-    family.done = family.total > 0 && family.closed === family.total && !family.epics;
+  for (const [id, family] of out) {
+    family.done = family.children.length > 0 && family.closed === family.total && !family.epics;
+    family.held = heldBy(byId.get(id), open);
     // bd calls an epic ready whatever its items are doing, so one that nobody has started stands where its items do.
     for (const child of family.children) {
       if (child.item.type !== "epic" || child.place !== "ready") continue;
@@ -314,14 +316,24 @@ export function families(items, ready, work) {
   return out;
 }
 
-// How far what is under an item has come, in words.
+// What an item waits on, given the open ones among its blockers. bd can also call one blocked for reasons of its own.
+export const waitsOn = (waits) => (waits.length === 1 ? waits[0] : waits.length ? `${waits.length} items` : "something else");
+
+function heldBy(item, open) {
+  if (item.status === "closed") return null;
+  const waits = item.blockers.filter((b) => open.has(b));
+  if (waits.length || item.status === "blocked") return `waiting on ${waitsOn(waits)}`;
+  return ["open", "in_progress"].includes(item.status) ? null : item.status.replaceAll("_", " ");
+}
+
+// How far what is under an item has come, in words. bd doesn't close an item that waits on another.
 export function progressWords(item, family) {
-  if (family.done) return item.status !== "closed" ? "all done, ready to close" : "all done";
+  if (family.done) return item.status === "closed" ? "all done" : `all done, ${family.held ?? "ready to close"}`;
   const counts = [["progress", "in progress"], ["ready", "ready"], ["waiting", "waiting"], ["later", "later"]]
     .filter(([place]) => family[place]).map(([place, word]) => `${family[place]} ${word}`);
   if (counts.length) return counts.join(" · ");
   if (family.epics) return `${family.epics} ${family.epics === 1 ? "epic" : "epics"} still open`;
-  return "no items yet";
+  return item.status === "closed" ? "no items" : "no items yet";
 }
 
 export const FIRST = 12; // rows a section shows before "Show more"

@@ -109,8 +109,8 @@ It doesn't say it is complete until you close it.
 ## How it counts an epic's items
 
 Items at every depth count, those with children too, but the epics inside an epic don't: only their items do. An epic is
-ready to close when all of those are closed and so is every epic inside it. The list, the map and an item's page have the
-same count.
+ready to close when all of those are closed, so is every epic inside it, and it isn't deferred or waiting on another item.
+The list, the map and an item's page have the same count.
 
 ## Hints
 

@@ -1,6 +1,6 @@
 // The list: each section and its rows.
 import { ROW, Z } from "./frame.js";
-import { ago, hintOf, progressWords, stagesOf, STAGES } from "./model.js";
+import { ago, hintOf, progressWords, stagesOf, STAGES, waitsOn } from "./model.js";
 import { wrapped } from "./text.js";
 import { TYPE } from "./type.js";
 
@@ -74,12 +74,15 @@ function heading(f, { key, count }, left, end, y, narrow) {
   if (note && !(narrow && key === "progress") && end - f.measure(note, TYPE.small) > p + 24) f.right(end, y, note, f.C.muted, TYPE.small);
 }
 
-// The title of an item's parent, after what else its row says, when there is room. An id doesn't have to show it.
-function parentTitle(f, board, item, x, y, end, before = "") {
+// The title of an item's parent goes after what else its row says, when there is room. An id doesn't have to show it.
+function parentOf(board, item) {
   const parent = item.parent === item.id ? null : board.byId.get(item.parent);
-  if (!parent) return;
-  const text = before + (parent.title || parent.id);
-  if (end - x >= Math.min(PARENT, f.measure(text, TYPE.small))) f.text(x, y, f.fit(text, end - x, TYPE.small), f.C.dim, TYPE.small);
+  return parent ? parent.title || parent.id : "";
+}
+function parentTitle(f, board, item, x, y, end, before = "") {
+  const parent = parentOf(board, item);
+  const text = before + parent;
+  if (parent && end - x >= Math.min(PARENT, f.measure(text, TYPE.small))) f.text(x, y, f.fit(text, end - x, TYPE.small), f.C.dim, TYPE.small);
 }
 
 // An item someone is working on: its title, then what its agent says, how much under it is closed, and how far it has come.
@@ -89,7 +92,9 @@ function busyRow(f, board, item, left, end, y, narrow) {
   const open = item.status !== "closed";
   const gap = narrow ? 35 : 45;
   const dots = end - 9 - gap * 3;
-  const [start, first, second] = [left + 43, y + 32, y + 75];
+  // What the terminal draws can be half a cell off its line, so a parent's title may need more room over it.
+  const cells = f.parts(parentOf(board, item), TYPE.small).some((p) => p.cells);
+  const [start, first, second] = [left + 43, y + (cells ? 29 : 32), y + 75];
   f.glyph(left + 13, y + BUSY / 2, state.kind);
   const title = f.text(start, first, f.fit(item.id, (end - start) / 2, TYPE.id), C.fg, TYPE.id) + GAP;
   f.text(title, first, f.fit(item.title, (narrow || !open ? end : dots - 36) - title));
@@ -97,7 +102,7 @@ function busyRow(f, board, item, left, end, y, narrow) {
   const when = ago(state.since, Date.now());
   let p = when ? f.text(said + 12, second, `· ${when}`, C.muted, TYPE.small) : said;
   const to = open ? dots - 36 : end;
-  const { closed = 0, total = 0, done } = board.families.get(item.id) ?? {};
+  const { closed = 0, total = 0, done, held } = board.families.get(item.id) ?? {};
   const ratio = `${closed}/${total}`;
   const size = f.measure(ratio, TYPE.small);
   if (total && p + APART + size <= to) {
@@ -106,7 +111,7 @@ function busyRow(f, board, item, left, end, y, narrow) {
       f.bar(p, second, SHORT, closed / total);
       p += SHORT + 16;
     }
-    p = f.text(p, second, ratio, done ? C.done : C.muted, TYPE.small);
+    p = f.text(p, second, ratio, done && !held ? C.done : C.muted, TYPE.small);
   }
   parentTitle(f, board, item, p + 12, second, to, "· ");
   if (open) f.dots(dots, narrow ? second : y + BUSY / 2, gap, stagesOf(item.work));
@@ -123,37 +128,50 @@ function row(f, board, { key, item }, left, end, y, narrow) {
   parentTitle(f, board, item, f.text(title, y, f.fit(item.title, stop - title), C.text) + GAP, y, stop);
 }
 
+// What an epic's row says at its end: what the epic itself needs or waits on, then how its items stand. `short` has only the
+// first of these.
+function epicWords(f, board, item, short) {
+  const family = board.families.get(item.id);
+  const hint = board.hint(item);
+  const held = family.done && !short ? null : family.held; // else it is in the words
+  const rest = [held, short ? null : progressWords(item, family)].filter(Boolean).join(" · ");
+  const after = hint && rest ? `· ${rest}` : rest;
+  return { hint, after, w: (hint ? f.measure(hint, TYPE.small) : 0) + (hint && rest ? 12 : 0) + f.measure(after, TYPE.small) };
+}
+
 // Where the parts of an epic's row are, which is the same in all of them: { bar, ratio, words }. `ratio` is where that ends.
-// Without room for them all the words go first, then the bar.
+// Without room for them all the counts go first, then the rest of the words, then the bar.
 function epicColumns(f, board, entries, left, end) {
   const items = entries.filter((e) => e.kind === "row" && e.key === "epics").map((e) => e.item);
   const widest = (style, text) => Math.max(0, ...items.map((i) => f.measure(text(i, board.families.get(i.id)), style)));
   const id = Math.min((end - left) / 2, widest(TYPE.id, (i) => i.id));
   const ratio = widest(TYPE.small, (_, { closed, total }) => `${closed}/${total}`);
-  const words = widest(TYPE.small, progressWords);
+  const [long, brief] = [false, true].map((short) => Math.max(0, ...items.map((i) => epicWords(f, board, i, short).w)));
   const room = end - left - id - GAP - Math.min(LEAST, widest(TYPE.body, (i) => i.title)) - APART - ratio;
-  const [withBar, withWords] = [room >= BAR + APART, room >= BAR + APART + APART + words];
-  const to = withWords ? end - words - APART : end;
-  return { ratio: to, bar: withBar ? to - ratio - APART - BAR : null, words: withWords ? end - words : null, title: to - ratio - APART - (withBar ? BAR + APART : 0) };
+  const withBar = room >= BAR + APART;
+  const words = [long, brief].find((w) => w && room >= BAR + APART + APART + w) ?? 0;
+  const to = words ? end - words - APART : end;
+  return { ratio: to, bar: withBar ? to - ratio - APART - BAR : null, words: words ? end - words : null, short: words !== long, title: to - ratio - APART - (withBar ? BAR + APART : 0) };
 }
 
-function epicRow(f, board, item, { ratio, bar, words, title }, left, y) {
+function epicRow(f, board, item, { ratio, bar, words, short, title }, left, y) {
   const { C } = f;
   const family = board.families.get(item.id);
-  const { closed, total, done } = family;
-  const color = done ? C.done : C.muted;
+  const { closed, total, done, held } = family;
+  const color = done && !held ? C.done : C.muted;
   const p = f.text(left, y, f.fit(item.id, (title - left) / 2, TYPE.id), C.fg, TYPE.id) + GAP;
   parentTitle(f, board, item, f.text(p, y, f.fit(item.title, title - p), C.text) + GAP, y, title);
-  if (bar !== null) f.bar(bar, y, BAR, total ? closed / total : 0);
+  if (bar !== null) f.bar(bar, y, BAR, total ? closed / total : Number(done));
   f.right(ratio, y, `${closed}/${total}`, color, TYPE.small);
-  if (words !== null) f.text(words, y, progressWords(item, family), color, TYPE.small);
+  if (words === null) return;
+  const { hint, after } = epicWords(f, board, item, short);
+  f.text(hint ? f.text(words, y, hint, C[hint], TYPE.small) + 12 : words, y, after, color, TYPE.small);
 }
 
 // What a row says at its end when it has no hint.
 function aside(key, item, narrow) {
   if (key === "waiting") {
-    const { waits } = item;
-    return `${narrow ? "" : "waiting on "}${waits.length === 1 ? waits[0] : waits.length ? `${waits.length} items` : "something else"}`;
+    return `${narrow ? "" : "waiting on "}${waitsOn(item.waits)}`;
   }
   if (key === "later" && item.status !== "open") return item.status.replaceAll("_", " ");
   return item.type === "task" ? "" : item.type;

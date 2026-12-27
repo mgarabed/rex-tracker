@@ -68,6 +68,10 @@ export class Board {
   get item() {
     return this.byId.get(this.selected) ?? null;
   }
+  // What an item's label says it needs next. That only counts once it can be started.
+  hint(item) {
+    return this.data.ready.has(item.id) ? hintOf(item, this.data.settings.labels) : null;
+  }
   // One or two words on where an open item is, and which of the theme's colours they have.
   standing(item) {
     const work = this.work.get(item.id);
@@ -77,7 +81,7 @@ export class Board {
     }
     const waits = item.blockers.filter((id) => this.byId.has(id) && this.byId.get(id).status !== "closed").length;
     if (waits) return [`waits on ${waits}`, "muted"];
-    const hint = hintOf(item, this.data.settings.labels);
+    const hint = this.hint(item);
     if (hint) return [hint, hint];
     return this.data.ready.has(item.id) ? ["ready", "done"] : [item.status.replaceAll("_", " "), "muted"];
   }

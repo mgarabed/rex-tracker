@@ -139,7 +139,7 @@ function item(f, board, page, { left, room }) {
   fact("Labels", i.labels.join(", "));
   if (work?.tree) fact("Branch", work.tree.branch ?? "none");
   fact("Tab", work?.pane?.name);
-  links(f, board, page, "Parent", i.parent ? [i.parent] : [], left, room);
+  links(f, board, page, "Parent", i.parent && i.parent !== i.id ? [i.parent] : [], left, room);
   children(f, board, page, left, room);
   links(f, board, page, "Waits on", i.blockers, left, room);
   links(f, board, page, "Unblocks", data.items.filter((o) => o.status !== "closed" && o.blockers.includes(i.id)).map((o) => o.id), left, room);
@@ -198,7 +198,8 @@ function children(f, board, page, left, room) {
   const family = board.families.get(board.item.id);
   if (!family) return;
   const { closed, total, done } = family;
-  const color = done ? C.done : C.muted;
+  const tone = ({ done, held }) => (done && !held ? C.done : C.muted);
+  const color = tone(family);
   const words = progressWords(board.item, family);
   const wide = Math.min(300, Math.round(room / 2));
   const ratio = `${closed}/${total}`;
@@ -207,7 +208,7 @@ function children(f, board, page, left, room) {
   page.gap(22);
   page.add(46, (_, y) => f.text(left, y, "Items", C.fg, TYPE.label));
   page.add(LINE, (_, y) => {
-    f.bar(left, y, wide, total ? closed / total : 0);
+    f.bar(left, y, wide, total ? closed / total : Number(done));
     f.text(left + wide + 20, y, ratio, color, TYPE.small);
     if (beside) f.text(after, y, words, color, TYPE.small);
   });
@@ -217,8 +218,8 @@ function children(f, board, page, left, room) {
     const own = board.families.get(item.id);
     const [word, name] = place === "closed" ? ["", "muted"] : board.standing(item);
     const kind = place === "closed" ? "done" : item.status === "in_progress" || board.work.has(item.id) ? name : "idle";
-    const note = own?.total ? `${own.closed}/${own.total}` : own ? "no items yet" : word;
-    link(f, board, page, item.id, left, room, { kind, note, color: own ? (own.done ? C.done : C.muted) : C[name] });
+    const note = own?.total ? `${own.closed}/${own.total}` : own && place !== "closed" ? progressWords(item, own) : word;
+    link(f, board, page, item.id, left, room, { kind, note, color: own ? tone(own) : C[name] });
   }
 }
 

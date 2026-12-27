@@ -261,6 +261,13 @@ export class Frame {
     });
   }
 
+  // How much of something is done, from 0 to 1. `y` is its middle.
+  bar(x, y, w, share) {
+    const [h, radius] = [BAR, BAR / 2];
+    this.box("track", x, y - h / 2, w, h, Z.line, { fill: this.C.input, radius });
+    if (share > 0) this.box("bar", x, y - h / 2, Math.max(h, w * Math.min(1, share)), h, Z.mark, { fill: this.C.passed, radius });
+  }
+
   // A triangle that points down, or right when what it is for is folded.
   arrow(cx, cy, folded, color) {
     this.shapes.push({ kind: "glyph", x: cx - 8, y: cy - 8, w: 16, h: 16 });
@@ -280,6 +287,7 @@ export class Frame {
 
 export const BUTTON = 56; // a button's height
 export const GLYPH = 26;
+const BAR = 8;
 
 const under = (list, { x, y }) => list.findLast((a) => x >= a.x && x < a.x + a.w && y >= a.y && y < a.y + a.h);
 

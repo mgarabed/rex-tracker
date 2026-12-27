@@ -1,12 +1,13 @@
 // The list: each section and its rows.
 import { ROW, Z } from "./frame.js";
-import { ago, hintOf, stagesOf, STAGES } from "./model.js";
+import { ago, hintOf, progressWords, stagesOf, STAGES } from "./model.js";
 import { wrapped } from "./text.js";
 import { TYPE } from "./type.js";
 
 const HEADINGS = {
   progress: ["In progress", "run", STAGES.join(" · ")],
   finished: ["Finished", "done", "tab still open"],
+  epics: ["Epics", "muted", "items closed"],
   ready: ["Ready", "done", "priority, then age"],
   waiting: ["Waiting on other items", "muted", ""],
   later: ["Later", "muted", ""],
@@ -15,6 +16,8 @@ const NARROW = 880; // below this, notes and dots get less room
 const [HEADING, BUSY, ONE] = [60, 104, 58]; // how high each kind of row is
 const TOP = 12; // the space over the first
 const GAP = 18; // between an item's id, its title and what is around them
+const [BAR, APART] = [140, 24]; // an epic's progress, and what is between its columns
+const LEAST = 260; // what a longer title keeps of an epic's row, before the row gives up a column
 
 const busy = (e) => e.kind === "row" && (e.key === "progress" || e.key === "finished"); // these rows have two lines
 const high = (e) => (e.kind === "heading" ? HEADING : busy(e) ? BUSY : ONE);
@@ -46,6 +49,7 @@ export function list(f, board, { x, w, top, bottom }) {
     while (!fits(board.listTop, selected) && board.listTop < selected) board.listTop++;
   }
 
+  const columns = epicColumns(f, board, all, left, end);
   let n = board.listTop;
   for (; n < all.length && fits(board.listTop, n); n++) {
     const e = all[n];
@@ -56,6 +60,7 @@ export function list(f, board, { x, w, top, bottom }) {
     if (e.kind === "heading") heading(f, e, left, end, y + 31, narrow);
     else if (e.kind === "more") f.text(left, y + 29, e.all ? "Show fewer" : `Show ${e.hidden} more`, on ? C.fg : C.muted, TYPE.small);
     else if (busy(e)) busyRow(f, e.item, left, end, y, narrow);
+    else if (e.key === "epics") epicRow(f, board, e.item, columns, left, y + 29);
     else row(f, board, e, left, end, y + 29, narrow);
     if (e.kind !== "heading") f.hit(x, y, w, h, "open", e.kind === "row" ? e.item.id : `more:${e.key}`).shape = { x: x + 12, y, w: w - 24, h };
   }
@@ -93,6 +98,32 @@ function row(f, board, { key, item }, left, end, y, narrow) {
   const note = f.fit(hint ?? aside(key, item, narrow), Math.max(0, end - title - 130), TYPE.small);
   const to = f.right(end, y, note, hint ? C[hint] : C.muted, TYPE.small);
   f.text(title, y, f.fit(item.title, to - (note ? 24 : 0) - title), C.text);
+}
+
+// Where the parts of an epic's row are, which is the same in all of them: { bar, ratio, words }. `ratio` is where that ends.
+// Without room for them all the words go first, then the bar.
+function epicColumns(f, board, entries, left, end) {
+  const items = entries.filter((e) => e.kind === "row" && e.key === "epics").map((e) => e.item);
+  const widest = (style, text) => Math.max(0, ...items.map((i) => f.measure(text(i, board.families.get(i.id)), style)));
+  const id = Math.min((end - left) / 2, widest(TYPE.id, (i) => i.id));
+  const ratio = widest(TYPE.small, (_, { closed, total }) => `${closed}/${total}`);
+  const words = widest(TYPE.small, progressWords);
+  const room = end - left - id - GAP - Math.min(LEAST, widest(TYPE.body, (i) => i.title)) - APART - ratio;
+  const [withBar, withWords] = [room >= BAR + APART, room >= BAR + APART + APART + words];
+  const to = withWords ? end - words - APART : end;
+  return { ratio: to, bar: withBar ? to - ratio - APART - BAR : null, words: withWords ? end - words : null, title: to - ratio - APART - (withBar ? BAR + APART : 0) };
+}
+
+function epicRow(f, board, item, { ratio, bar, words, title }, left, y) {
+  const { C } = f;
+  const family = board.families.get(item.id);
+  const { closed, total, done } = family;
+  const color = done ? C.done : C.muted;
+  const p = f.text(left, y, f.fit(item.id, (title - left) / 2, TYPE.id), C.fg, TYPE.id) + GAP;
+  f.text(p, y, f.fit(item.title, title - p), C.text);
+  if (bar !== null) f.bar(bar, y, BAR, total ? closed / total : 0);
+  f.right(ratio, y, `${closed}/${total}`, color, TYPE.small);
+  if (words !== null) f.text(words, y, progressWords(item, family), color, TYPE.small);
 }
 
 // What a row says at its end when it has no hint.

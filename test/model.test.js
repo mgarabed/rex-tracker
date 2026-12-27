@@ -287,7 +287,7 @@ test("words", () => {
 
 test("list: only the rows on screen can be selected, and each entry's place counts headings and Show more", () => {
   const rows = (name, n) => Array.from({ length: n }, (_, i) => item(`${name}-${i + 1}`));
-  const s = { progress: rows("p", 1), finished: [], ready: rows("r", m.FIRST + 3), waiting: [], later: rows("l", m.FIRST) };
+  const s = { progress: rows("p", 1), finished: [], epics: [], ready: rows("r", m.FIRST + 3), waiting: [], later: rows("l", m.FIRST) };
   const ids = (entries) => entries.filter((e) => e.kind === "row").map((e) => e.item.id);
   const shut = m.listEntries(s, new Set());
   assert.deepEqual(ids(shut), ["p-1", ...s.ready.slice(0, m.FIRST).map((i) => i.id), ...s.later.map((i) => i.id)]);
@@ -298,7 +298,7 @@ test("list: only the rows on screen can be selected, and each entry's place coun
   const open = m.listEntries(s, new Set(["ready"]));
   assert.deepEqual(ids(open), [...s.progress, ...s.ready, ...s.later].map((i) => i.id));
   assert.equal(open.find((e) => e.kind === "more").all, true);
-  assert.deepEqual(m.listEntries({ progress: [], finished: [], ready: [], waiting: [], later: [] }, new Set()), []);
+  assert.deepEqual(m.listEntries({ progress: [], finished: [], epics: [], ready: [], waiting: [], later: [] }, new Set()), []);
 });
 
 test("filter: any part of the id or title, ignoring case", () => {
@@ -309,7 +309,7 @@ test("filter: any part of the id or title, ignoring case", () => {
 
 test("filter: the list shows every match, with no Show more and no empty sections", () => {
   const rows = (name, n) => Array.from({ length: n }, (_, i) => item(`${name}-${i + 1}`));
-  const s = { progress: rows("p", 1), finished: rows("f", 1), ready: rows("r", m.FIRST + 3), waiting: [], later: rows("l", m.FIRST) };
+  const s = { progress: rows("p", 1), finished: rows("f", 1), epics: [], ready: rows("r", m.FIRST + 3), waiting: [], later: rows("l", m.FIRST) };
   const entries = m.listEntries(s, new Set(), "R-");
   assert.deepEqual(entries.map((e) => e.item?.id ?? [e.kind, e.key, e.count]), [["heading", "ready", m.FIRST + 3], ...s.ready.map((i) => i.id)]);
   assert.deepEqual(m.listEntries(s, new Set(), "f-1").map((e) => e.item?.id ?? e.key), ["finished", "f-1"]);
@@ -321,4 +321,59 @@ test("an agent that failed says so, until its pull request is merged", () => {
   const w = (state) => ({ pane: { status: "error", since: 5 }, pull: state && { state } });
   assert.deepEqual(m.stateOf(w(null)), { kind: "fail", text: "Agent failed", since: 5 });
   assert.equal(m.stateOf(w("merged")).text, "Merged");
+});
+
+// An epic with an epic in it, an empty one, a finished one, one in progress, and an item with children that isn't an epic.
+const epic = (id, over) => item(id, { type: "epic", ...over });
+const closed = (id, parent, day) => item(id, { parent, status: "closed", closed: `2026-02-0${day}T00:00:00Z` });
+const FAMILY = [
+  epic("e-1"), epic("e-2", { parent: "e-1" }), epic("e-3", { parent: "e-1" }), epic("e-4"), epic("e-5", { status: "in_progress" }),
+  closed("a-1", "e-1", 1), closed("a-2", "e-1", 2), item("a-3", { parent: "e-1", blockers: ["b-1"] }), item("a-4", { parent: "e-1", status: "deferred" }),
+  item("a-5", { parent: "e-1", priority: 1 }), item("a-6", { parent: "a-5" }), closed("a-7", "a-5", 3),
+  item("b-1", { parent: "e-2", status: "in_progress" }), closed("c-1", "e-4", 1), item("d-1", { parent: "e-5" }),
+];
+const READY = new Set(["e-1", "e-2", "e-3", "e-4", "a-5", "a-6", "d-1"]); // bd says that epics are ready too
+
+test("epics: every open one has a row, but one in progress has it there", () => {
+  const s = m.sections(FAMILY, READY, new Map());
+  assert.deepEqual(s.epics.map((i) => i.id), ["e-1", "e-2", "e-3", "e-4"]);
+  assert.deepEqual(s.progress.map((i) => i.id), ["b-1", "e-5"]);
+  const working = m.sections(FAMILY, READY, new Map([["e-4", { tree: {}, pane: null }]]));
+  assert.deepEqual([working.epics.length, working.progress.some((i) => i.id === "e-4")], [3, true]);
+  assert.deepEqual(m.listEntries(s, new Set()).filter((e) => e.kind === "heading").map((e) => e.key), ["progress", "epics", "ready", "waiting", "later"]);
+  assert.deepEqual(m.listEntries(s, new Set(), "TITLE E-3").map((e) => e.item?.id ?? e.key), ["epics", "e-3"]);
+});
+
+test("epics: items are counted at every depth, and epics aren't", () => {
+  const all = m.families(FAMILY, READY, new Map());
+  const { children, ...counts } = all.get("e-1");
+  assert.deepEqual(counts, { total: 8, progress: 1, ready: 2, waiting: 1, later: 1, closed: 3, epics: 2, done: false });
+  assert.deepEqual(children.map((c) => `${c.item.id} ${c.place}`),
+    ["e-2 progress", "a-5 ready", "a-3 waiting", "a-4 later", "e-3 later", "a-2 closed", "a-1 closed"]);
+  assert.deepEqual([all.get("a-5").total, all.get("a-5").closed], [2, 1]);
+  assert.deepEqual([all.get("e-3").total, all.get("e-3").children], [0, []]);
+  assert.equal(all.has("a-6"), false);
+});
+
+test("epics: what is said about their progress", () => {
+  const all = m.families(FAMILY, READY, new Map());
+  const says = (id, over) => m.progressWords({ ...FAMILY.find((i) => i.id === id), ...over }, all.get(id));
+  assert.equal(says("e-1"), "1 in progress · 2 ready · 1 waiting · 1 later");
+  assert.equal(says("e-3"), "no items yet");
+  assert.equal(says("e-4"), "all done, ready to close");
+  assert.equal(says("e-4", { status: "closed" }), "all done");
+  assert.equal(says("e-4", { type: "feature" }), "all done");
+});
+
+test("epics: one with an open epic in it isn't done", () => {
+  const items = [epic("e-1"), epic("e-2", { parent: "e-1" }), closed("a-1", "e-1", 1)];
+  const family = m.families(items, new Set(), new Map()).get("e-1");
+  assert.equal(family.done, false);
+  assert.equal(m.progressWords(items[0], family), "1 epic still open");
+});
+
+test("epics: a loop of parents ends, and a parent that isn't here is left out", () => {
+  const items = [epic("e-1", { parent: "e-2" }), epic("e-2", { parent: "e-1" }), item("a-1", { parent: "e-1" }), item("a-2", { parent: "a-2" }), item("a-3", { parent: "gone" })];
+  const all = m.families(items, new Set(["a-1"]), new Map());
+  assert.deepEqual([...all].map(([id, f]) => [id, f.total, f.children.length]), [["e-1", 1, 2], ["e-2", 1, 1]]);
 });

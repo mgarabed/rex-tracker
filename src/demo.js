@@ -45,11 +45,13 @@ curl -X POST https://pay.example.com/v1/charges -d amount=1200 -d currency=eur -
 
 const CLOSED = ["Cart totals in whole cents", "Product page", "Set up the error tracker", "Move the images to the new host", "Sign in with email",
   "Order history", "Delivery estimates", "Tax by country", "Faster first page"];
+const PARENTS = { "app-30": "app-1", "app-34": "app-3", "app-35": "app-3" };
 
 // id, title, days since it was created, and what differs from an open P2 task
 const OPEN = [
   ["app-1", "Checkout v2", 29, { type: "epic", priority: 1 }],
   ["app-2", "Search", 28, { type: "epic" }],
+  ["app-3", "Customer accounts", 27, { type: "epic" }],
   ["app-11", "Payment form with saved cards", 23, { priority: 1, status: "in_progress", label: "build", parent: "app-1", on: ["app-30"] }],
   ["app-21", "Index products on save", 21, { priority: 1, status: "in_progress", parent: "app-2" }],
   ["app-41", "Flaky stock-sync test", 9, { type: "bug", status: "in_progress" }],
@@ -94,7 +96,7 @@ export function demo({ rows = null, settings = {}, now = Date.now() } = {}) {
     ...(description && { description }), dependencies: on.map((d) => ({ issue_id: id, depends_on_id: d, type: "blocks" })),
   });
   const all = rows ?? [
-    ...CLOSED.map((title, n) => row(`app-${30 + n}`, title, 28 - n * 2, { status: "closed", closed: 24 - n * 2.6, parent: n ? undefined : "app-1" })),
+    ...CLOSED.map((title, n) => row(`app-${30 + n}`, title, 28 - n * 2, { status: "closed", closed: 24 - n * 2.6, parent: PARENTS[`app-${30 + n}`] })),
     ...OPEN.map((o) => row(...o)),
   ];
   const closed = new Set(all.filter((r) => r.status === "closed").map((r) => r.id));

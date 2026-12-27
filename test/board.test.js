@@ -219,3 +219,15 @@ test("build: a title can't put escape sequences in the command", () => {
   press(b, "b");
   assert.doesNotMatch(JSON.stringify(b.panel.plan), /\\u001b|\\n/);
 });
+
+test("epics: the keys reach their rows, and Enter opens one", () => {
+  const b = board({ W: 60 });
+  press(b, "down down down down down");
+  assert.equal(b.selected, "app-1");
+  press(b, "down down enter");
+  assert.deepEqual([b.item.id, b.covered], ["app-3", true]);
+  press(b, "esc / s e a r c h");
+  assert.deepEqual(b.stops(), ["app-2", "app-22"]);
+  press(b, "enter");
+  assert.equal(b.item.id, "app-2");
+});

@@ -11,8 +11,8 @@ import { theme } from "../src/theme.js";
 import { draw } from "../src/view.js";
 
 const look = { cw: 16, ch: 34, colors: theme() };
-const INSIDE = { code: 1, button: 1, glyph: 1, dots: 1, caret: 1, tab: 1, node: 2, screen: 2, row: 2, sheet: 2, field: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
-const SOLID = new Set(["glyph", "dots", "links", "down", "hair", "scrollbar", "caret"]); // text can't be over these
+const INSIDE = { bar: 0, track: 1, code: 1, button: 1, glyph: 1, dots: 1, caret: 1, tab: 1, node: 2, screen: 2, row: 2, sheet: 2, field: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
+const SOLID = new Set(["glyph", "dots", "links", "down", "hair", "scrollbar", "caret", "track", "bar"]); // text can't be over these
 // Text starts on a whole pixel, so it can be off by half of one, which is up to 0.7 units.
 const SIDE = 4; // the least between text and the side of its box
 
@@ -279,4 +279,63 @@ test("map: a dependency on an epic has a line, folded or not", () => {
     check(board, 120, 40, how);
     board.fold("a-1");
   }
+});
+
+// What a drawing says, line by line.
+const linesOf = (f) => [...Map.groupBy(f.texts, (t) => Math.round(t.y)).entries()].sort(([a], [b]) => a - b).map(([, all]) => all.sort((a, b) => a.x - b.x).map((t) => t.s).join(" "));
+const under = (id, parent, over) => ({ id, title: `Title ${id}`, status: "open", priority: 2, created_at: at, dependencies: [], parent, ...over });
+
+test("list: an epic's row gives up its counts, then its bar, and never how much is closed", () => {
+  const seen = new Set();
+  for (let W = 40; W <= 240; W++) {
+    for (const title of ["Search", "A title that is much too long for its row ".repeat(4)]) {
+      const board = new Board(demo({ rows: [under("a-1", null, { issue_type: "epic", title }), under("a-2", "a-1"), under("a-3", "a-1", { status: "closed", closed_at: at })] }));
+      const list = (f) => ({ ...f, texts: f.texts.filter((t) => !board.split || t.x < board.split * f.cell) });
+      board.selected = "a-2"; // its page has no bar
+      const f = draw(board, W, 40, look);
+      const row = linesOf(list(f)).find((s) => s.startsWith("a-1 "));
+      const [counts, bar] = [row.includes("1 ready"), f.shapes.some((s) => s.kind === "track")];
+      assert.match(row, /\b1\/2\b/, `${W}`);
+      assert.ok(bar || !counts, `${W}`);
+      seen.add(`${bar} ${counts}`);
+    }
+  }
+  assert.ok(seen.has("true true") && seen.has("true false"), [...seen].join());
+});
+
+test("an item's page: what is under it, and what it is part of, open with a click", () => {
+  const rows = [
+    under("a-1", null, { issue_type: "epic", status: "in_progress" }), under("a-2", "a-1", { issue_type: "feature" }), under("a-3", "a-2", { status: "closed", closed_at: at }),
+    under("a-4", "a-2"), under("a-5", "a-1", { status: "closed", closed_at: at }), under("a-6", null, { issue_type: "epic" }), under("a-7", "a-1", { status: "in_progress" }),
+  ];
+  const board = new Board(demo({ rows }));
+  const page = (id) => (board.open(id), draw(board, 60, 60, look));
+  const opens = (f) => f.hits.filter((h) => h.what[0] === "open").map((h) => h.what[1]);
+  let f = page("a-1");
+  assert.deepEqual(opens(f), ["a-7", "a-2", "a-5"]);
+  const lines = linesOf(f);
+  assert.ok(lines.some((s) => s.startsWith("2/5 1 in progress")), lines.join("\n"));
+  assert.ok(lines.includes("a-2 Title a-2 1/2"), lines.join("\n"));
+  board.click(f.hits.find((h) => h.what[1] === "a-2").what);
+  assert.equal(board.item.id, "a-2");
+  f = page("a-2"); // not an epic
+  assert.deepEqual(opens(f), ["a-1", "a-4", "a-3"]);
+  assert.ok(linesOf(f).includes("Part of"));
+  assert.ok(linesOf(page("a-6")).includes("0/0 no items yet"));
+  assert.ok(!linesOf(page("a-4")).includes("Items"));
+});
+
+test("an item's page: Build is a quiet button for an epic", () => {
+  const board = new Board(demo());
+  const solid = (id) => (board.open(id), draw(board, 60, 60, look).hits.find((h) => h.what[1]?.[0] === "build").shape.solid);
+  assert.deepEqual([solid("app-60"), solid("app-1")], [true, false]);
+});
+
+test("map: an epic's box has the same count as the list, with what is deeper in it", () => {
+  const rows = [under("a-1", null, { issue_type: "epic" }), under("a-2", "a-1", { issue_type: "epic" }), under("a-3", "a-2"), under("a-4", "a-2", { status: "closed", closed_at: at }), under("a-5", "a-1")];
+  const board = new Board(demo({ rows }));
+  const says = () => draw(board, 60, 40, look).texts.some((t) => t.s === "1/3");
+  assert.ok(says());
+  board.show("map");
+  assert.ok(says());
 });

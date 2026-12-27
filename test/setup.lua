@@ -2,9 +2,8 @@
 local root = arg[1]
 local actions, bound, opened, queued, asked, clients, windows, answer, fails
 
+-- Only what stable Rex has too: anything else, such as rex.fs, would stop the user's init.lua there.
 rex = {
-  -- As measured in Rex: the folder of the file that calls it, however that file was loaded.
-  fs = { script_dir = function() return (debug.getinfo(2, "S").source:match("^@(.*)/[^/]*$")) end },
   bind = function(key) bound[#bound + 1] = key end,
   layout = { block = function(block) return block end },
   action = function(action) actions[action.name] = action end,
@@ -29,6 +28,14 @@ package.path = root .. "/lua/?.lua;" .. package.path
 local function by_hand() require("rex_tracker.setup"){} end
 local function by_manager() dofile(root .. "/init.lua").setup() end
 local load = by_hand
+
+-- Loads a file as Rex does. As measured there, its source is its path, without the "@" that plain Lua puts before it.
+local function as_rex(path)
+  local file = assert(io.open(path))
+  local text = file:read("*a")
+  file:close()
+  return assert((loadstring or _G.load)(text, path))()
+end
 
 local function run(action, client, given)
   actions, bound, opened, queued, asked = {}, {}, {}, {}, {}
@@ -116,6 +123,15 @@ opens("Mac, plugin manager", "mac", "a", "a")
 local count = 0
 for _ in pairs(actions) do count = count + 1 end
 assert(count == 2, "added " .. count .. " actions")
+
+-- Both ways again, with files loaded as Rex loads them.
+local plain = dofile
+dofile = as_rex
+opens("Mac, plugin manager in Rex", "mac", "a", "a")
+load = function() dofile(root .. "/lua/rex_tracker/setup.lua"){} end
+opens("Mac, by hand in Rex", "mac", "a", "a")
+dofile = plain
+
 load = function() dofile(root .. "/init.lua").setup{ node = "/opt/node" } end
 assert(run("beads_board", "mac", "a") and opened[1].layout.options.command[1] == "/opt/node")
 local ok, err = pcall(dofile(root .. "/init.lua").setup, { key = "b" })

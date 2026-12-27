@@ -9,8 +9,8 @@ what is being worked on, what is ready and what is waiting, in a pane next to th
   waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
 - **Map.** Open items that depend on each other, in columns by how many steps they are from being able to start. Epics are
   boxes that fold. The selected item's whole path is lit.
-- **Wall.** The live screen of every item in progress, with the ones that need you first, then of finished items until their
-  tab closes. Claude Code's input box is left out, to make room for what it says.
+- **Wall.** The live screen of every item whose tab is open: those in progress, with the ones that need you first, then
+  finished ones. Claude Code's input box is left out, to make room for what it says.
 - **Build.** Starts an agent on an item in a new background tab, after showing you the command.
 
 ![The map: items in columns, joined by lines](docs/map.png)

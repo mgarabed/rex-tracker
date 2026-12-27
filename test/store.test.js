@@ -220,6 +220,33 @@ test("tick: the wall's screens follow their tabs, slower but never stopped while
   assert.deepEqual(c.store.screens.get("b1"), ["line 3"]);
 });
 
+test("a resting board reads five times less often, and no less when it is hidden too", async () => {
+  for (const active of [true, false]) {
+    const c = await backlog();
+    let screens = 0;
+    c.answers["rex do"] = (args) => (args.join(" ").includes("screens") ? (screens++, ok({ screens: [] })) : ok({ terminals: c.terminals }));
+    c.terminals.push(terminal());
+    c.store.tiles = () => [{ work: { pane: { pane: "b1" } } }];
+    c.terminals[0].active = active;
+    await c.store.readTerminals();
+    await c.store.readScreens();
+    c.store.resting = () => true;
+    const counts = () => [c.count("rex do") - screens, screens, c.count("git worktree")];
+    const reads = async (ms) => {
+      const before = counts();
+      c.now += ms;
+      c.store.tick(true);
+      await new Promise((r) => setTimeout(r, 20));
+      return counts().map((n, i) => n - before[i]);
+    };
+    assert.deepEqual([await reads(9000), await reads(1000), await reads(5000), await reads(34000), await reads(1000)],
+      [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1]]);
+    c.files[MANIFEST] += "+";
+    assert.equal(await c.reads(2000), 1, "a changed backlog is noticed as soon");
+    assert.deepEqual([await c.reads(299000), await c.reads(1000)], [0, 1]);
+  }
+});
+
 const PULL = { number: 3, url: "https://github.com/o/r/pull/3", headRefName: "app-1-one", state: "OPEN" };
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -291,6 +318,33 @@ test("pull requests: r asks at once and waits for the answer, and coming back as
   c.store.back();
   await settle();
   assert.equal(c.count("gh api"), 3);
+});
+
+test("pull requests: a resting board asks at most every 5 minutes, and as usual once it is used", async () => {
+  const running = { ...PULL, commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING" } } }] } };
+  const c = computer({ "gh api": ok({ data: { repository: { b0: { nodes: [running] } } } }) });
+  c.store.progress = () => c.store.items.slice(0, 1).map((i) => ({ ...i, work: { tree: c.store.worktrees[1], pull: c.store.pulls[0] } }));
+  await c.store.open("/r");
+  await settle();
+  assert.equal(c.store.pulls[0].checks, "running");
+  const asks = async (ms) => {
+    const before = c.count("gh api");
+    c.now += ms;
+    c.store.tick();
+    await settle();
+    return c.count("gh api") - before;
+  };
+  assert.equal(await asks(60000), 1);
+  c.store.resting = () => true;
+  assert.deepEqual([await asks(60000), await asks(239000), await asks(50000), await asks(60000)], [0, 0, 1, 0]);
+  c.answers["git for-each-ref"] = ok("c1 refs/remotes/origin/app-1-one\n");
+  assert.deepEqual([await asks(60000), await asks(180000)], [0, 1], "a push waits too");
+  c.now += 60000;
+  c.store.resting = () => false;
+  c.store.back();
+  await settle();
+  assert.equal(await asks(0), 0);
+  assert.equal(c.count("gh api"), 5);
 });
 
 test("no git, no gh and no Rex: beads alone still works", async () => {

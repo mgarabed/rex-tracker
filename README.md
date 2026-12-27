@@ -134,7 +134,7 @@ Open boards read the file when they start.
 ## Updating
 
 Run `git pull` in the folder you cloned. Open boards notice within about ten seconds, or half a minute in a tab that isn't
-showing, and restart themselves in the same pane, on the same view and item. They say "Updated." at the bottom.
+showing or when unused, and restart themselves in the same pane, on the same view and item. They say "Updated." at the bottom.
 
 - A board waits while you type a filter, select text or have a Build open.
 - It tries the new version first. If that doesn't start, the old one keeps running and says why at the bottom.
@@ -167,6 +167,13 @@ every write, in `.beads/embeddeddolt`. It can't with a Dolt server, or a bd that
 everything.
 
 While the board's tab isn't the one showing, it reads five times less often, but still notices a changed backlog as soon.
+
+A board that nobody has used for 10 minutes rests, on the wall too. It then reads five times less often as well, and no less
+when its tab isn't showing either. It asks GitHub at most every 5 minutes, and its spinner turns one step a second. It still
+notices a changed backlog as soon. A key, a click, scrolling, moving the mouse over it, pasting, resizing, giving it the focus
+or going back to its tab wakes it, and it catches up at once. Rex doesn't always say that you are back, as when you switch
+session, or tab on an iPad. Until you use the board, agent states can then be 10 seconds old and the wall's screens 15.
+
 `bd --readonly` doesn't change items, but bd still updates files of its own in `.beads`. Nothing is sent anywhere except by
 `gh`.
 

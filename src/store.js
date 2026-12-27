@@ -12,7 +12,8 @@ const BD_MS = 300000; // how long bd can be skipped: deferred items become ready
 const CAUGHT_UP_MS = 5000;
 const TERMINALS_MS = 2000;
 const SCREENS_MS = 3000;
-const HIDDEN = 5; // how many times slower while the board's tab isn't the one showing
+const SLOWER = 5; // how many times slower while the board's tab isn't the one showing, or nobody uses the board
+const REST_GITHUB_MS = 300000; // the least between questions to GitHub while nobody uses the board
 const SENT_MS = 120000; // how long Build stays off after a press, while the agent makes its worktree
 
 // What bd says went wrong: the first line that isn't a warning, or the indented advice under one.
@@ -32,7 +33,9 @@ export class Store {
     this.details = new Map(); // id -> { data } or { error }, with the item's `updated`
     this.screens = new Map(); // block -> lines
     Object.assign(this, { self: null, terminals: new Map(), panes: [], agents: [], spaces: [] });
+    this.resting = () => false; // given by app.js: whether nobody has used the board for a while
     this.requests = new Pulls(async (args) => {
+      this.last.github = this.now();
       const r = await run("gh", args, { cwd: this.project.main }); // no gh, no login or no GitHub remote: no pull requests
       return r.code === 0 ? r.stdout : null;
     }, async (branches) => {
@@ -41,7 +44,7 @@ export class Store {
     }, now);
     this.reading = new Map(); // kind of read -> the one that is running
     this.held = null; // the backlog's version that `items` and `ready` are from, or null when bd has to be read
-    this.last = { items: -Infinity, backlog: -Infinity, bd: -Infinity, terminals: -Infinity, screens: -Infinity };
+    this.last = { items: -Infinity, backlog: -Infinity, bd: -Infinity, terminals: -Infinity, screens: -Infinity, github: -Infinity };
     this.queue = Promise.resolve();
     this.sent = new Map(); // id -> when Build last started it
   }
@@ -78,11 +81,11 @@ export class Store {
     return next;
   }
 
-  // Called every second or so. `wall` says whether the screens are being looked at. Nothing stops while the board is hidden,
-  // because Rex can say that it is when someone is looking at it.
+  // Called every second or so. `wall` says whether the screens are being looked at. Nothing stops while the board is hidden or
+  // resting, because someone can still be looking at it.
   tick(wall = false) {
     if (!this.project) return;
-    const due = (kind, ms) => this.now() - this.last[kind] >= ms * (this.hidden ? HIDDEN : 1);
+    const due = (kind, ms) => this.now() - this.last[kind] >= ms * (this.hidden || this.resting() ? SLOWER : 1);
     if (due("terminals", TERMINALS_MS)) this.readTerminals();
     if (due("items", ITEMS_MS) || this.now() - this.last.bd >= BD_MS || this.moved()) this.refresh();
     if (wall && due("screens", SCREENS_MS)) this.readScreens();
@@ -100,7 +103,7 @@ export class Store {
     }
   }
 
-  // Whether the backlog has changed since bd was read. It is looked at as often while the board is hidden.
+  // Whether the backlog has changed since bd was read. It is looked at as often while the board is hidden or resting.
   moved() {
     if (!this.held || this.now() - this.last.backlog < BACKLOG_MS) return false;
     this.last.backlog = this.now();
@@ -144,7 +147,7 @@ export class Store {
     });
   }
 
-  // The user came back to the board. Reads are slower while its tab isn't showing, so catch up.
+  // The user came back to the board. Reads are slower while its tab isn't showing or nobody uses it, so catch up.
   back() {
     if (!this.project) return;
     this.requests.back();
@@ -177,6 +180,7 @@ export class Store {
   // GitHub isn't asked about them.
   async readPulls() {
     if (!this.settings.github || !this.progress) return;
+    if (this.resting() && this.now() - this.last.github < REST_GITHUB_MS) return;
     return this.once("pulls", async () => {
       await this.requests.read(this.progress);
       this.changed();

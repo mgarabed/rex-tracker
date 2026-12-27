@@ -9,7 +9,7 @@ import { safe } from "./text.js";
 
 export const ROOT = fileURLToPath(new URL("..", import.meta.url)); // the folder this board was started from, and no other
 const LOOK_MS = 3000;
-const HIDDEN = 5; // how many times slower while the board's tab isn't the one showing
+const SLOWER = 5; // how many times slower while the board's tab isn't the one showing, or nobody uses the board
 
 // Changes whenever a file the board is made of does. Null when they can't be read, as when the folder is gone.
 export function stamp(root = ROOT) {
@@ -66,14 +66,14 @@ export class Updater {
   }
 
   // Called every second or so.
-  async tick(hidden = false) {
+  async tick(slow = false) {
     if (this.trying) return;
     if (this.good) {
       if (this.occupied()) return;
       if (this.look() === this.good) return this.restart();
       this.good = null;
     }
-    if (this.now() - this.last < LOOK_MS * (hidden ? HIDDEN : 1)) return;
+    if (this.now() - this.last < LOOK_MS * (slow ? SLOWER : 1)) return;
     this.last = this.now();
     const seen = this.look();
     const settled = seen === this.seen; // a merge writes its files one by one

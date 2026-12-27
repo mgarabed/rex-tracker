@@ -12,6 +12,8 @@ const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP", "uncaughtException", "unhandledR
 // `calls` counts the reads that catch up, and `steps` how often the spinner turns in some seconds.
 async function open(t, options = {}) {
   mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const clear = globalThis.clearTimeout; // Node 22.2's throws when there is no timer. `reset` below puts the real one back
+  globalThis.clearTimeout = (timer) => timer && clear(timer);
   const before = new Map(SIGNALS.map((s) => [s, process.listeners(s)]));
   t.after(() => {
     mock.timers.reset();

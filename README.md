@@ -1,5 +1,7 @@
 # rex-tracker
 
+[![Tests](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml)
+
 A [beads](https://github.com/gastownhall/beads) board for the [Rex](https://www.superlogical.com/rex) terminal. It shows
 what is being worked on, what is ready and what is waiting, in a pane next to the agents doing the work.
 
@@ -196,6 +198,7 @@ session, or tab on an iPad. Until you use the board, agent states can then be 10
 
 ## Development
 
-`node --test` runs the tests. `CLAUDE.md` has the conventions.
+`node --test` runs the tests. GitHub runs them on every pull request, on Linux and macOS, with Node 22.2 and 26. `CLAUDE.md` has
+the conventions.
 
 MIT licensed. The fonts are under the SIL Open Font License, which is beside them in `fonts`.

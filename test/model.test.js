@@ -283,6 +283,11 @@ test("words", () => {
   assert.equal(m.dayName(Date.parse("2026-01-09T00:00:00Z") / 86400000), "9 Jan");
   assert.deepEqual([m.ago(null, 0), m.ago(1, 30000), m.ago(1, 300001), m.ago(1, 7200001), m.ago(1, 172800001)], ["", "now", "5m", "2h", "2d"]);
   assert.equal(m.bdProblem("Error: no beads database found\nHint").kind, "no-beads");
+  const old = m.bdProblem("Error: failed to open database: schema version mismatch: database is at v66, binary expects v74; bd does not migrate a database without explicit consent — run `bd migrate schema` in that workspace to migrate, or set BD_IGNORE_SCHEMA_SKEW=1 to open it anyway");
+  assert.equal(old.kind, "unmigrated");
+  assert.match(old.text, /can't be undone, so back up .* before running .bd migrate schema.*at v66, and this bd expects v74/);
+  assert.doesNotMatch(old.text, /BD_/);
+  assert.equal(m.bdProblem("schema version mismatch: database is at v74, binary knows up to v66").kind, "error");
 });
 
 test("list: only the rows on screen can be selected, and each entry's place counts headings and Show more", () => {

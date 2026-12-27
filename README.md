@@ -14,7 +14,7 @@ It sits in a pane next to your agents, and shows which of them is on which issue
 | | Tested with |
 |---|---|
 | Rex | Stable: Rex for Mac 1.0.2 with Server 1.0.1, and that server on Linux. Preview: Server 1.1.0-preview.2 in daily use on a Mac, and 1.1.0-preview.4 on Linux |
-| beads | `bd` 1.3.4 |
+| beads | `bd` 1.3.4 and 1.4.2 |
 | Node | 22.2, the oldest it supports, 24 and 26 |
 | Systems | macOS, and Linux in containers. Windows is untested |
 | iPad | Rex for iOS 1.0.4, showing a board that runs on a Mac. iPhones are untested |

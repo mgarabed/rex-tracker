@@ -14,7 +14,7 @@ The beads backlog is the maintainer's and isn't in the repo, so a fresh clone ha
 - Use GitHub issues to find work and report problems, and send changes as a pull request that links its issue.
 
 ## Backlog
-Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine only.
+Work items are in beads (`bd`, tested with 1.3.4 and 1.4.2), on the maintainer's machine only.
 - Find work with `bd ready`; read an item with `bd show <id>`; start one with `bd update <id> --status in_progress`.
 - Make every change in a git worktree on a branch named `<id>-<slug>`, in `.worktrees/` inside this folder. Never commit
   straight to `main`.

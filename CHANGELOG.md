@@ -26,8 +26,8 @@ It never changes your items. There is nothing to build, and it uses no npm packa
 
 ### What it needs
 
-Rex, Node 22.2 or later, `bd` and `git`. `gh` is optional, and adds pull requests and checks. The README lists the
-[versions and agents it was tested with](README.md#what-it-works-with).
+Rex, Node 22.2 or later, `bd` and `git`. `gh` is optional, and adds pull requests and checks. It was tested with `bd` 1.3.4 and
+1.4.2. The README lists the other [versions and agents it was tested with](README.md#what-it-works-with).
 
 ### Known limits
 

@@ -16,8 +16,16 @@ const SLOWER = 5; // how many times slower while the board's tab isn't the one s
 const REST_GITHUB_MS = 300000; // the least between questions to GitHub while nobody uses the board
 const SENT_MS = 120000; // how long Build stays off after a press, while the agent makes its worktree
 
-// What bd says went wrong: the first line that isn't a warning, or the indented advice under one.
-const problemIn = (text) => safe(String(text).split("\n").find((l) => l.trim() && !/^(?:\s|warning:)/i.test(l)));
+// What bd says went wrong: the `error` of the object it can print with --json, or else the first line that isn't a warning, or
+// the indented advice under one.
+function problemIn(text) {
+  const s = String(text);
+  try {
+    const { error } = JSON.parse(s.slice(s.search(/^\{/m)));
+    if (typeof error === "string") return safe(error);
+  } catch {} // it is plain text
+  return safe(s.split("\n").find((l) => l.trim() && !/^(?:\s|warning:)/i.test(l)));
+}
 
 export class Store {
   constructor({ run, rex, settings, read = (path) => readFileSync(path, "utf8"), now = Date.now, changed = () => {} }) {
@@ -91,7 +99,7 @@ export class Store {
     if (wall && due("screens", SCREENS_MS)) this.readScreens();
   }
 
-  // Changes with every write to beads and with no `--readonly` read, on bd 1.3.4. Only its contents do: reads change its time.
+  // Changes with every write to beads and with no `--readonly` read, on bd 1.3.4 and 1.4.2. Only its contents do: reads change its time.
   // Null when it can't be told, as with a Dolt server or a bd that keeps its files elsewhere.
   version() {
     try {

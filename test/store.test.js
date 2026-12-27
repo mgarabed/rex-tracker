@@ -62,7 +62,7 @@ test("bd runs one at a time, and a slow read doesn't pile up", async () => {
 test("a failed read keeps the last good items and says why, and the next good one clears it", async () => {
   const c = computer();
   await c.store.open("/r");
-  for (const [answer, text] of [[no("warning: no role\n  Fix: set one\nError: database is locked\nmore"), /database is locked/], [ok("not json"), /what bd printed/], [no("", { code: 127, missing: true }), /Install beads/]]) {
+  for (const [answer, text] of [[no("warning: no role\n  Fix: set one\nError: database is locked\nmore"), /database is locked/], [no('warning: no role\n{\n  "error": "database is at v74, binary knows up to v66",\n  "hint": "x"\n}\n'), /^database is at v74, binary knows up to v66$/], [ok("not json"), /what bd printed/], [no("", { code: 127, missing: true }), /Install beads/]]) {
     c.answers["bd list"] = answer;
     await c.store.refresh();
     assert.match(c.store.problem.text, text);

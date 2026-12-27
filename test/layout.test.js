@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { Board } from "../src/board.js";
 import { demo } from "../src/demo.js";
 import { ROW } from "../src/frame.js";
+import { terminalsOf } from "../src/rex.js";
 import { width } from "../src/text.js";
 import { theme } from "../src/theme.js";
 import { draw } from "../src/view.js";
@@ -86,8 +87,21 @@ const AWKWARD = [
   long(0, { issue_type: "epic", status: "open" }), long(1, { issue_type: "epic", status: "open", parent: "a-rather-long-project-name-0" }),
   ...Array.from({ length: 30 }, (_, i) => long(i + 2, { ...on(i + 2, i < 20 ? i + 3 : 2, 25), parent: i % 3 ? "a-rather-long-project-name-1" : undefined })),
   ...Array.from({ length: 30 }, (_, i) => long(i + 40, { status: "in_progress" })),
+  ...Array.from({ length: 5 }, (_, i) => long(i + 70, { status: "closed", closed_at: at })),
 ];
 const PROJECTS = { demo: undefined, awkward: AWKWARD, empty: [], one: [long(3, { status: "open" })] };
+
+// The awkward items from 40 on have a tab each, so that the wall is full of them too. Some screens aren't read, or can't be.
+function project(rows) {
+  const data = demo({ rows });
+  if (rows !== AWKWARD) return data;
+  const tabs = rows.slice(-35).map(({ id }, n) => ({
+    block: `block-${n}`, window: `window-${n}`, session: "session", name: id, cwd: data.project.main,
+    records: n % 6 ? [{ state: ["blocked", "error", "working", "done", "idle"][n % 5], updated_at: at }] : [],
+  }));
+  const screens = new Map(tabs.filter((_, n) => n % 4).map(({ block }, n) => [block, n % 5 ? Array(n).fill("日本語 and a long line ".repeat(n)) : null]));
+  return Object.assign(data, terminalsOf(tabs, null), { screens });
+}
 
 // Every kind of Markdown, with long words, the terminal's own characters, and tables of all shapes.
 const word = "averyveryverylongwordwithoutanyspaces".repeat(3);
@@ -143,7 +157,7 @@ for (const [name, rows] of Object.entries(PROJECTS)) {
       for (const view of ["list", "map", "wall"]) {
         for (const [n, how] of ["first", "open", "last", "build", "fold"].entries()) {
           const H = 16 + ((W * 7 + n * 23) % 78);
-          const board = new Board(demo({ rows }));
+          const board = new Board(project(rows));
           draw(board, W, H, look);
           board.show(view);
           if (how === "open") board.key("enter");
@@ -191,7 +205,7 @@ test("random keys, clicks, wheels, resizes and failed reads", () => {
   const pick = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
   const KEYS = ["up", "down", "down", "down", "left", "right", "enter", "esc", "tab", "1", "2", "3", "/", "a", "p", "z", "backspace", "f", "space", "pageup", "b", "g", "y"];
   for (let run = 0; run < 90; run++) {
-    const board = new Board(demo({ rows: Object.values(PROJECTS)[run % 4] }));
+    const board = new Board(project(Object.values(PROJECTS)[run % 4]));
     let [W, H] = [40 + pick(200), 16 + pick(70)];
     const trail = [];
     for (let i = 0; i < 40; i++) {
@@ -208,6 +222,43 @@ test("random keys, clicks, wheels, resizes and failed reads", () => {
       check(board, W, H, `run ${run}, step ${i}`);
     }
   }
+});
+
+test("wall: finished tiles don't change the size of the others, and can be scrolled to", () => {
+  const tiles = (board, W, H) => draw(board, W, H, look).shapes.filter((s) => s.kind === "tile").map(({ w, h }) => `${w}x${h}`);
+  const shows = (board, W, H, id) => draw(board, W, H, look).hits.some(({ what }) => what[0] === "open" && what[1] === id);
+  for (const [W, H] of [[60, 30], [140, 44], [150, 24], [200, 50]]) {
+    const [board, without] = [new Board(demo()), new Board(demo())];
+    without.data.panes = without.data.panes.filter((p) => p.pane !== "block-3");
+    without.update();
+    for (const b of [board, without]) b.show("wall");
+    assert.equal(tiles(board, W, H)[0], tiles(without, W, H)[0], `${W}x${H}`);
+    for (let i = 0; i < 9; i++) board.wheel(1, 0), draw(board, W, H, look);
+    assert.ok(shows(board, W, H, "app-31"), `${W}x${H}`);
+  }
+});
+
+test("wall: an item in progress without a tab has no tile, and takes no room", () => {
+  const [board, without] = [new Board(demo()), new Board(demo())];
+  without.data.items = without.data.items.filter((i) => i.id !== "app-41");
+  without.update();
+  for (const b of [board, without]) b.show("wall");
+  const [f, g] = [board, without].map((b) => draw(b, 140, 44, look).shapes.filter((s) => s.kind === "tile"));
+  assert.equal(f.length, 4);
+  assert.deepEqual(f, g);
+});
+
+test("wall: only finished items is not an empty wall", () => {
+  const board = new Board(demo());
+  const says = () => draw(board, 140, 44, look).texts.some((t) => t.s.startsWith("No item has a tab open"));
+  board.data.items = board.data.items.filter((i) => i.status === "closed");
+  board.update();
+  board.show("wall");
+  assert.equal(says(), false);
+  check(board, 140, 44, "only finished");
+  board.data.panes = [];
+  board.update();
+  assert.equal(says(), true);
 });
 
 test("a pane that is too small, or a project that can't be read, says so", () => {

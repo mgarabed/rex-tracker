@@ -115,6 +115,10 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     board.update();
     return board.sections.progress;
   };
+  store.tiles = () => {
+    board.update();
+    return board.tiles();
+  };
   store.changed = () => {
     board.update();
     after();

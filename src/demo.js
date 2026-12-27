@@ -83,6 +83,7 @@ const SCREENS = [
     "  Which should I build?", "  ❯ 1. Hide expired cards", "    2. Show them, greyed out"],
   ["● Bash(npm test -- products)", "  └ 41 passed", "", "● Update(src/search/index.ts)", "  + await index.put(product.id, fields(product));", "", "● Indexing 2,400 products… (1m 12s)"],
   ["● Images now keep their space while loading.", "  Layout shift went from 0.31 to 0.02.", "", "  Pushed to app-42-image-jump.", "", "❯"],
+  ["● Merged, and app-31 is closed.", "", "  To check: open a product with no photos. It should show", "  the grey placeholder, not an empty space.", "", "❯"],
 ];
 
 // A Store that never changes. `rows`, in bd's shape, replaces the made-up items.

@@ -138,6 +138,28 @@ test("new data: the selection stays, or goes to the row that took its place", ()
   assert.equal(b.selected, "a-9");
 });
 
+test("wall: a closed item keeps its tile and the selection, after those in progress, until its tab closes", () => {
+  const b = board({ view: "wall" });
+  assert.deepEqual(b.stops(), ["app-11", "app-21", "app-42", "app-31"], "app-41 is in progress without a tab");
+  press(b, "down");
+  assert.equal(b.selected, "app-21");
+  const closed = new Date().toISOString();
+  b.data = { ...b.data, items: b.data.items.map((i) => (i.id === "app-21" ? { ...i, status: "closed", closed } : i)) };
+  b.update();
+  assert.deepEqual(b.stops(), ["app-11", "app-42", "app-21", "app-31"], "last closed first");
+  assert.deepEqual([b.selected, b.tiles()[2].state.text, b.can("go")], ["app-21", "Complete", true]);
+  press(b, "g down");
+  assert.deepEqual([b.calls, b.selected], [[["go", "app-21"]], "app-31"]);
+  press(b, "up");
+  b.data = { ...b.data, panes: b.data.panes.filter((p) => p.pane !== "block-1") };
+  b.update();
+  assert.deepEqual([b.stops(), b.selected], [["app-11", "app-42", "app-31"], "app-31"]);
+  press(b, "up");
+  b.data = { ...b.data, panes: b.data.panes.filter((p) => p.pane !== "block-2") };
+  b.update();
+  assert.deepEqual([b.stops(), b.selected], [["app-11", "app-31"], "app-31"], "one in progress goes with its tab too");
+});
+
 test("an item opened from a link stays open though the list doesn't have it", () => {
   const b = board();
   b.click(["open", "app-30"]);

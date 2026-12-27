@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Board } from "../src/board.js";
 import { DEFAULTS } from "../src/model.js";
 import { Rex, appOf, terminalsOf } from "../src/rex.js";
 import { Store } from "../src/store.js";
@@ -107,7 +108,7 @@ test("tick: the wall's screens follow their tabs, slower but never stopped while
   let n = 0;
   c.answers["rex do"] = (args) => ok(args.join(" ").includes("screens") ? { screens: [{ block: "b1", text: `line ${++n}` }] } : { terminals: c.terminals });
   c.terminals.push(terminal());
-  c.store.progress = () => [{ work: { pane: { pane: "b1" } } }];
+  c.store.tiles = () => [{ work: { pane: { pane: "b1" } } }];
   await c.store.open("/r");
   const reads = async (ms, wall = true) => {
     const before = n;
@@ -149,6 +150,31 @@ test("pull requests: asks about the branches of the items in progress, again aft
   assert.equal(await asks(10000), 0, "git failing isn't a push");
   c.answers["bd list"] = ok(ITEMS.map((i) => ({ ...i, status: "closed" })));
   assert.equal(await asks(9000000), 0, "the worktree is still there");
+});
+
+test("a finished item whose tab is open: its screen is read, and GitHub isn't asked about it", async () => {
+  const c = computer({ "gh api": ok({ data: { repository: { b0: { nodes: [PULL] } } } }) });
+  const asked = [];
+  c.answers["bd list"] = ok(ITEMS.map((i) => (i.id === "app-1" ? { ...i, status: "closed" } : i)));
+  c.answers["rex do"] = (args) => {
+    const screens = args.join(" ").includes("screens");
+    if (screens) asked.push(args.join(" "));
+    return ok(screens ? { screens: [{ block: "b1", text: "All done." }] } : { terminals: c.terminals });
+  };
+  c.terminals.push(terminal({ cwd: "/r/.worktrees/app-1-one" }));
+  const board = new Board(c.store);
+  c.store.progress = () => (board.update(), board.sections.progress); // as app.js does
+  c.store.tiles = () => (board.update(), board.tiles());
+  await c.store.open("/r");
+  await c.store.readScreens();
+  await settle();
+  assert.deepEqual(board.tiles().map((i) => i.id), ["app-1"]);
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /b1/);
+  assert.deepEqual(c.store.screens.get("b1"), ["All done."]);
+  c.now += 9000000;
+  await c.store.renew();
+  assert.deepEqual([c.count("gh "), c.count("for-each-ref")], [0, 0]);
 });
 
 test("pull requests: r asks at once and waits for the answer, and coming back asks after a minute", async () => {

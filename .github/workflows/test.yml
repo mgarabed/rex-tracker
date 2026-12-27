@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["22.2.0", "26"] # the oldest that package.json allows, and a current one
+    steps:
+      # Actions are pinned by commit. test/privacy.test.js takes a name, an @ and a version with a dot for an address.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # test/privacy.test.js reads every commit message
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      # Without Lua, test/setup.test.js skips itself. Homebrew has no Lua 5.1, and LuaJIT runs the same language.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - if: runner.os == 'macOS'
+        run: brew install luajit
+      - run: node --test

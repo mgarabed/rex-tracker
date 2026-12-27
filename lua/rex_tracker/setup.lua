@@ -3,7 +3,10 @@
 --
 -- The shell is interactive so that Node, bd, git and gh are found where they are in the user's own terminal.
 local TERMINAL = "com.superlogical.terminal"
-local program = rex.fs.script_dir() .. "/../../bin/rex-tracker.js"
+-- This file's folder. rex.fs.script_dir gives it too, but stable Rex (Server 1.0.1) doesn't have that, and an error here stops
+-- the user's whole init.lua. In Rex the source is the file's path; plain Lua puts an "@" before it.
+local here = debug.getinfo(1, "S").source:match("^@?(.*)[/\\]")
+local program = here .. "/../../bin/rex-tracker.js"
 
 local function folder(session, block)
   local at = block and rex.call(TERMINAL .. ".process", { session_id = session, block_id = block, args = {} })

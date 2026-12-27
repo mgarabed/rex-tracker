@@ -23,7 +23,7 @@ rex = {
   client = { queue = function(action, args) queued[#queued + 1] = { action, args } end },
 }
 
--- The two ways to load it: the line for init.lua in the README, and a plugin manager's.
+-- Two of the ways to load it: the line for init.lua in the README, and a plugin manager's.
 package.path = root .. "/lua/?.lua;" .. package.path
 local function by_hand() require("rex_tracker.setup"){} end
 local function by_manager() dofile(root .. "/init.lua").setup() end
@@ -124,12 +124,18 @@ local count = 0
 for _ in pairs(actions) do count = count + 1 end
 assert(count == 2, "added " .. count .. " actions")
 
--- Both ways again, with files loaded as Rex loads them.
+-- So does an extension store's, which only runs a file.
+load = function() dofile(root .. "/lua/rex_tracker/load.lua") end
+opens("Mac, extension store", "mac", "a", "a")
+
+-- All three again, with files loaded as Rex loads them.
 local plain = dofile
 dofile = as_rex
 opens("Mac, plugin manager in Rex", "mac", "a", "a")
 load = function() dofile(root .. "/lua/rex_tracker/setup.lua"){} end
 opens("Mac, by hand in Rex", "mac", "a", "a")
+load = function() dofile(root .. "/lua/rex_tracker/load.lua") end
+opens("Mac, extension store in Rex", "mac", "a", "a")
 dofile = plain
 
 load = function() dofile(root .. "/init.lua").setup{ node = "/opt/node" } end

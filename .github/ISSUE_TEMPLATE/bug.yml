@@ -58,4 +58,4 @@ body:
     id: board
     attributes:
       label: Board version
-      description: "`git rev-parse --short HEAD` in the board's folder"
+      description: "`rexpkg list` shows it if you installed the board with rexpkg. Otherwise, `git rev-parse --short HEAD` in the board's folder."

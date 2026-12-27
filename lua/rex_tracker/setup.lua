@@ -85,7 +85,7 @@ return function(options)
       end,
     }
   end
-  action("beads_board", "Beads Board Beside This Pane", "Open the board in which tab?", function(ctx, from)
+  action("beads_board", "Beads Board", "Open the board in which tab?", function(ctx, from)
     return rex.session.new_split{ anchor_id = from, direction = "horizontal", side = "after", ratio = 0.6, focus = true, layout = layout(ctx, from) }
   end)
   action("beads_board_tab", "Beads Board in a New Tab", "Open the board on the project of which tab?", function(ctx, from)

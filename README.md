@@ -41,8 +41,8 @@ require("rex_tracker.setup"){}
 To go to an item's tab from the board, turn on Remote Control in Rex's settings, under General. It is off by default, and lets
 anything that can run `rex` control the app. The board never changes it, and says so when it is off.
 
-Then choose **Beads Board Beside This Pane** or **Beads Board in a New Tab** from a pane in your project. If Rex can't find
-Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
+Then, from a pane in your project, choose **Beads Board** to open it beside that pane, or **Beads Board in a New Tab**. If
+Rex can't find Node, give its full path: `require("rex_tracker.setup"){ node = "/opt/homebrew/bin/node" }`.
 
 On an iPad or iPhone, these ask which tab you mean, because Rex for iOS doesn't say which one you are looking at. Rex shows the
 question in all its apps, and the first answer counts. With one tab, they don't ask.

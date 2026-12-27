@@ -3,10 +3,14 @@
 A [beads](https://github.com/gastownhall/beads) board for the [Rex](https://www.superlogical.com/rex) terminal. It shows
 what is being worked on, what is ready and what is waiting, in a pane next to the agents doing the work.
 
-![The list: items in progress, finished and ready, with the selected item beside them](docs/list.png)
+![The list: items in progress, finished ones, epics with their progress and ready items, with the selected item beside them](docs/list.png)
 
-- **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then ready,
-  waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
+- **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then epics, then
+  ready, waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
+- **Epics.** Each open epic, and any other open item with children, has a row with how many of its items are closed, and
+  says when it is ready to close. One in progress is with the other items in progress. Its page lists its children and how
+  far they have come. An item with a parent has the parent's title in grey on its row, and names it on its page. Click one
+  to open it.
 - **Map.** Open items that depend on each other, in columns by how many steps they are from being able to start. Epics are
   boxes that fold. The selected item's whole path is lit.
 - **Wall.** The live screen of every item whose tab is open: those in progress, with the ones that need you first, then
@@ -101,6 +105,12 @@ running or still to come.
 An open pull request wins over a merged one, then the newest wins. One closed without merging doesn't count, and one from
 a fork only counts when you opened it, unless `pr_url` names it. After the merge, an item still in progress says "Merged".
 It doesn't say it is complete until you close it.
+
+## How it counts an epic's items
+
+Items at every depth count, those with children too, but the epics inside an epic don't: only their items do. An epic is
+ready to close when all of those are closed, so is every epic inside it, and it isn't deferred or waiting on another item.
+The list, the map and an item's page have the same count.
 
 ## Hints
 

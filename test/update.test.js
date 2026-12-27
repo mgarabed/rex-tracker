@@ -212,7 +212,7 @@ describe("an open board", { concurrency: true, skip: !process.execve && "this No
     const b = { root, child, out: "", log: () => (existsSync(log) ? readFileSync(log, "utf8") : ""), ended: new Promise((resolve) => child.on("exit", resolve)) };
     child.stdout.setEncoding("utf8").on("data", (s) => (b.out += s));
     b.until = async (what) => {
-      while (!what()) assert.equal(child.exitCode, null), await new Promise((r) => setTimeout(r, 50));
+      while (!what()) assert.equal(child.exitCode ?? child.signalCode, null), await new Promise((r) => setTimeout(r, 50));
     };
     await b.until(() => b.log().startsWith("list ")); // its text is in pictures, so the log says what was drawn
     child.stdin.write("2");
@@ -237,7 +237,7 @@ describe("an open board", { concurrency: true, skip: !process.execve && "this No
     b.child.stdin.write("1\x1b[6;34;16t\x1b[?1016;2$y");
     await b.until(() => b.out.includes("\x1b[?1016h"));
     const move = (x) => { // down the rows of the list
-      for (let y = 10; y < 30; y++) b.child.stdin.write(`\x1b[<35;${x};${y * 34 + 9}M`);
+      for (let y = 10; y < 28; y++) b.child.stdin.write(`\x1b[<35;${x};${y * 34 + 9}M`);
     };
     move(1);
     await b.until(() => shapes().at(-1) === "pointer");

@@ -246,26 +246,94 @@ export function stateOf(w, closed = false) {
 }
 const KINDS = ["you", "fail", "run", "done", "idle"];
 
-// The board's sections. `ready` is bd's own answer, so its rules (gates, deferrals) are not repeated here.
+const order = (a, b) => a.priority - b.priority || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id);
+const lastClosed = (a, b) => String(b.closed).localeCompare(String(a.closed)) || order(a, b);
+const openOnes = (items) => new Map(items.filter((i) => i.status !== "closed").map((i) => [i.id, i]));
+
+// Where an item stands. `ready` is bd's own answer, so its rules (gates, deferrals) are not repeated here.
+const PLACES = ["progress", "ready", "waiting", "later", "closed"];
+function placeOf(item, open, ready, work) {
+  if (item.status === "closed") return "closed";
+  if (item.status === "in_progress" || work.get(item.id)) return "progress";
+  if (ready.has(item.id)) return "ready";
+  return item.status === "blocked" || item.blockers.some((b) => open.has(b)) ? "waiting" : "later";
+}
+
+// The board's sections. Any item with children goes with the epics, because it is worked on in the same way.
 export function sections(items, ready, work) {
-  const open = new Map(items.filter((i) => i.status !== "closed").map((i) => [i.id, i]));
-  const order = (a, b) => a.priority - b.priority || String(a.created).localeCompare(String(b.created)) || a.id.localeCompare(b.id);
+  const open = openOnes(items);
   // Closed items whose tab is still open, last closed first. A worktree alone doesn't count.
-  const finished = items.filter((i) => i.status === "closed" && work.get(i.id)?.pane)
-    .sort((a, b) => String(b.closed).localeCompare(String(a.closed)) || order(a, b))
+  const finished = items.filter((i) => i.status === "closed" && work.get(i.id)?.pane).sort(lastClosed)
     .map((i) => ({ ...i, waits: [], work: work.get(i.id), state: stateOf(work.get(i.id), true) }));
-  const out = { progress: [], finished, ready: [], waiting: [], later: [] };
+  const parents = new Set(items.filter((i) => i.parent !== i.id).map((i) => i.parent));
+  const out = { progress: [], finished, epics: [], ready: [], waiting: [], later: [] };
   for (const i of [...open.values()].sort(order)) {
-    const waits = i.blockers.filter((b) => open.has(b));
-    const row = { ...i, waits, work: work.get(i.id) ?? null };
-    if (i.status === "in_progress" || row.work) out.progress.push({ ...row, state: stateOf(row.work) });
-    else if (i.type === "epic") continue; // shown on the map, as the box around its items
-    else if (ready.has(i.id)) out.ready.push(row);
-    else if (waits.length || i.status === "blocked") out.waiting.push(row);
-    else out.later.push(row);
+    const place = placeOf(i, open, ready, work);
+    const row = { ...i, waits: i.blockers.filter((b) => open.has(b)), work: work.get(i.id) ?? null };
+    if (place === "progress") out.progress.push({ ...row, state: stateOf(row.work) });
+    else out[i.type === "epic" || parents.has(i.id) ? "epics" : place].push(row);
   }
   out.progress.sort((a, b) => KINDS.indexOf(a.state.kind) - KINDS.indexOf(b.state.kind) || order(a, b));
   return out;
+}
+
+// What is under each epic, and under any other item with children: `children`, the direct ones, as { item, place }, and how
+// many items there are at every depth, in all and in each place. Epics inside aren't counted with those: `epics` is how many
+// of them are open. `done` is when there is something under it and none of that is open. `held` says what keeps the item
+// itself from being started or closed, if something does.
+export function families(items, ready, work) {
+  const open = openOnes(items);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const out = new Map();
+  const of = (id) => {
+    if (!out.has(id)) out.set(id, { children: [], total: 0, progress: 0, ready: 0, waiting: 0, later: 0, closed: 0, epics: 0, done: false, held: null });
+    return out.get(id);
+  };
+  for (const item of items) {
+    const epic = item.type === "epic";
+    const place = placeOf(item, open, ready, work);
+    if (epic) of(item.id);
+    const seen = new Set([item.id]); // a loop of parents must not hang the board
+    for (let p = item.parent; byId.has(p) && !seen.has(p); p = byId.get(p).parent) {
+      if (seen.size === 1) of(p).children.push({ item, place });
+      seen.add(p);
+      if (!epic) of(p)[place]++, of(p).total++;
+      else if (place !== "closed") of(p).epics++;
+    }
+  }
+  const kind = ({ item, place }) => (place === "progress" ? KINDS.indexOf(stateOf(work.get(item.id)).kind) : 0);
+  for (const [id, family] of out) {
+    family.done = family.children.length > 0 && family.closed === family.total && !family.epics;
+    family.held = heldBy(byId.get(id), open);
+    // bd calls an epic ready whatever its items are doing, so one that nobody has started stands where its items do.
+    for (const child of family.children) {
+      if (child.item.type !== "epic" || child.place !== "ready") continue;
+      child.place = PLACES.slice(0, 3).find((p) => out.get(child.item.id)[p]) ?? "later";
+    }
+    family.children.sort((a, b) => PLACES.indexOf(a.place) - PLACES.indexOf(b.place) || kind(a) - kind(b)
+      || (a.place === "closed" ? lastClosed : order)(a.item, b.item));
+  }
+  return out;
+}
+
+// What an item waits on, given the open ones among its blockers. bd can also call one blocked for reasons of its own.
+export const waitsOn = (waits) => (waits.length === 1 ? waits[0] : waits.length ? `${waits.length} items` : "something else");
+
+function heldBy(item, open) {
+  if (item.status === "closed") return null;
+  const waits = item.blockers.filter((b) => open.has(b));
+  if (waits.length || item.status === "blocked") return `waiting on ${waitsOn(waits)}`;
+  return ["open", "in_progress"].includes(item.status) ? null : item.status.replaceAll("_", " ");
+}
+
+// How far what is under an item has come, in words. bd doesn't close an item that waits on another.
+export function progressWords(item, family) {
+  if (family.done) return item.status === "closed" ? "all done" : `all done, ${family.held ?? "ready to close"}`;
+  const counts = [["progress", "in progress"], ["ready", "ready"], ["waiting", "waiting"], ["later", "later"]]
+    .filter(([place]) => family[place]).map(([place, word]) => `${family[place]} ${word}`);
+  if (counts.length) return counts.join(" · ");
+  if (family.epics) return `${family.epics} ${family.epics === 1 ? "epic" : "epics"} still open`;
+  return item.status === "closed" ? "no items" : "no items yet";
 }
 
 export const FIRST = 12; // rows a section shows before "Show more"
@@ -280,7 +348,7 @@ export function matches(item, filter) {
 // A filter shows every match, so there is nothing more to show.
 // The arrow keys and scrolling use this too, so they can't reach a row that isn't drawn.
 export function listEntries(sections, expanded, filter = "") {
-  return ["progress", "finished", "ready", "waiting", "later"].flatMap((key) => {
+  return ["progress", "finished", "epics", "ready", "waiting", "later"].flatMap((key) => {
     const rows = sections[key].filter((i) => matches(i, filter));
     if (!rows.length) return [];
     if (filter.trim()) return [{ kind: "heading", key, count: rows.length }, ...rows.map((item) => ({ kind: "row", key, item }))];

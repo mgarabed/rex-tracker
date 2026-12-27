@@ -2,7 +2,7 @@
 // before it starts, which is drawn in the same place. A page is a list of parts, { h, draw }, so it can scroll.
 import { BUTTON, ROW, Z } from "./frame.js";
 import { parse, spans } from "./markdown.js";
-import { ago, fields, hintOf, stagesOf, stateOf, STAGES } from "./model.js";
+import { ago, fields, hintOf, progressWords, stagesOf, stateOf, STAGES } from "./model.js";
 import { flow, wordsOf, wrapped } from "./text.js";
 import { TYPE } from "./type.js";
 
@@ -110,7 +110,7 @@ function item(f, board, page, { left, room }) {
   page.gap(20);
   const buttons = [];
   if (board.can("go")) buttons.push(["Go to tab", "go", true]);
-  if (board.can("build")) buttons.push(["Build", "build", !hint || hint === "build"]);
+  if (board.can("build")) buttons.push(["Build", "build", !board.families.has(i.id) && (!hint || hint === "build")]);
   if (board.can("pull")) buttons.push([`Open #${work.pull.number}`, "pull"]);
   buttons.push(["Copy id", "copy"]);
   page.add(BUTTON, (y) => {
@@ -139,6 +139,8 @@ function item(f, board, page, { left, room }) {
   fact("Labels", i.labels.join(", "));
   if (work?.tree) fact("Branch", work.tree.branch ?? "none");
   fact("Tab", work?.pane?.name);
+  links(f, board, page, "Parent", i.parent && i.parent !== i.id ? [i.parent] : [], left, room);
+  children(f, board, page, left, room);
   links(f, board, page, "Waits on", i.blockers, left, room);
   links(f, board, page, "Unblocks", data.items.filter((o) => o.status !== "closed" && o.blockers.includes(i.id)).map((o) => o.id), left, room);
 
@@ -172,14 +174,52 @@ function links(f, board, page, title, ids, left, room) {
   const { C } = f;
   page.gap(22);
   page.add(46, (_, y) => f.text(left, y, title, C.fg, TYPE.label));
-  for (const id of ids) {
-    const other = board.byId.get(id);
-    page.add(46, (top, y) => {
-      f.glyph(left + 11, y, other?.status === "closed" ? "done" : "idle", 0.85);
-      const p = f.text(left + 38, y, f.fit(id, room - 38, TYPE.id), C.fg, TYPE.id) + 18;
-      f.text(p, y, f.fit(other?.title ?? "not in this project", left + room - p, TYPE.small), C.muted, TYPE.small);
-      if (other) f.hit(left, top, room, 46, "open", id).shape = { x: left - 12, y: top + 2, w: room + 24, h: 42, radius: 10 };
-    });
+  for (const id of ids) link(f, board, page, id, left, room);
+}
+
+// An item's id and title, which open it. `note` is what its end says, in `color`.
+function link(f, board, page, id, left, room, { kind, note = "", color } = {}) {
+  const { C } = f;
+  const other = board.byId.get(id);
+  page.add(46, (top, y) => {
+    f.glyph(left + 11, y, kind ?? (other?.status === "closed" ? "done" : "idle"), 0.85);
+    const p = f.text(left + 38, y, f.fit(id, (note ? room / 2 : room) - 38, TYPE.id), C.fg, TYPE.id) + 18;
+    const end = left + room;
+    const to = note ? f.right(end, y, f.fit(note, Math.min(room / 3, end - p), TYPE.small), color, TYPE.small) - 24 : end;
+    f.text(p, y, f.fit(other?.title ?? "not in this project", to - p, TYPE.small), C.muted, TYPE.small);
+    if (other) f.hit(left, top, room, 46, "open", id).shape = { x: left - 12, y: top + 2, w: room + 24, h: 42, radius: 10 };
+  });
+}
+
+// What is under an item: how far it has all come, then its direct children. One with children of its own says how far those
+// have come.
+function children(f, board, page, left, room) {
+  const { C } = f;
+  const family = board.families.get(board.item.id);
+  if (!family) return;
+  const { closed, total, done } = family;
+  const tone = ({ done, held }) => (done && !held ? C.done : C.muted);
+  const color = tone(family);
+  const words = progressWords(board.item, family);
+  const wide = Math.min(300, Math.round(room / 2));
+  const ratio = `${closed}/${total}`;
+  const after = left + wide + 20 + f.measure(ratio, TYPE.small) + 24;
+  const beside = after + f.measure(words, TYPE.small) <= left + room;
+  page.gap(22);
+  page.add(46, (_, y) => f.text(left, y, "Items", C.fg, TYPE.label));
+  page.add(LINE, (_, y) => {
+    f.bar(left, y, wide, total ? closed / total : Number(done));
+    f.text(left + wide + 20, y, ratio, color, TYPE.small);
+    if (beside) f.text(after, y, words, color, TYPE.small);
+  });
+  if (!beside) page.words(f, words, left, room, color, TYPE.small, 36);
+  page.gap(6);
+  for (const { item, place } of family.children) {
+    const own = board.families.get(item.id);
+    const [word, name] = place === "closed" ? ["", "muted"] : board.standing(item);
+    const kind = place === "closed" ? "done" : item.status === "in_progress" || board.work.has(item.id) ? name : "idle";
+    const note = own?.total ? `${own.closed}/${own.total}` : own && place !== "closed" ? progressWords(item, own) : word;
+    link(f, board, page, item.id, left, room, { kind, note, color: own ? tone(own) : C[name] });
   }
 }
 

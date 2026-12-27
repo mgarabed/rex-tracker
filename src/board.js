@@ -1,6 +1,6 @@
 // What the board is showing, and what keys and clicks do to it. No drawing and no I/O: `data` is a Store or anything
 // shaped like one, and `act` does what reaches outside. One rule runs through it: keys only reach what is drawn.
-import { buildPlan, joinWork, layoutMap, listEntries, sections, trace } from "./model.js";
+import { buildPlan, families, hintOf, joinWork, layoutMap, listEntries, sections, stateOf, trace } from "./model.js";
 import { glyphs, safe } from "./text.js";
 
 export const VIEWS = [["list", "List"], ["map", "Map"], ["wall", "Wall"]];
@@ -35,6 +35,7 @@ export class Board {
     this.byId = new Map(d.items.map((i) => [i.id, i]));
     this.work = joinWork(d);
     this.sections = sections(d.items, d.ready, this.work);
+    this.families = families(d.items, d.ready, this.work);
     this.layout = layoutMap(d.items, this.folded);
     this.lit = trace(this.layout.edges, this.selected);
   }
@@ -66,6 +67,23 @@ export class Board {
 
   get item() {
     return this.byId.get(this.selected) ?? null;
+  }
+  // What an item's label says it needs next. That only counts once it can be started.
+  hint(item) {
+    return this.data.ready.has(item.id) ? hintOf(item, this.data.settings.labels) : null;
+  }
+  // One or two words on where an open item is, and which of the theme's colours they have.
+  standing(item) {
+    const work = this.work.get(item.id);
+    if (item.status === "in_progress" || work) {
+      const state = stateOf(work);
+      return [state.text, state.kind];
+    }
+    const waits = item.blockers.filter((id) => this.byId.has(id) && this.byId.get(id).status !== "closed").length;
+    if (waits) return [`waits on ${waits}`, "muted"];
+    const hint = this.hint(item);
+    if (hint) return [hint, hint];
+    return this.data.ready.has(item.id) ? ["ready", "done"] : [item.status.replaceAll("_", " "), "muted"];
   }
   get wide() {
     return this.W >= WIDE;

@@ -1,6 +1,5 @@
 // The map: items in columns by how many steps they are from being able to start, with lines from each to what it unblocks.
 import { ROW, Z } from "./frame.js";
-import { hintOf, stateOf } from "./model.js";
 import { curve } from "./raster.js";
 import { wrapped } from "./text.js";
 import { mix } from "./theme.js";
@@ -66,8 +65,8 @@ export function map(f, board, { x, w, top, bottom }) {
     if (to - from < 40) continue;
     f.box("lane", left, from, wide, to - from, Z.outer, { fill: C.inset, edge: lane.id === board.selected ? C.accent : C.line, radius: 20 });
     if (!inside(y, 44)) continue;
-    const kids = board.data.items.filter((i) => i.parent === lane.id);
-    const done = `${kids.filter((i) => i.status === "closed").length}/${kids.length}`;
+    const { closed, total } = board.families.get(lane.id);
+    const done = `${closed}/${total}`;
     const end = left + wide - 20;
     f.arrow(left + 28, y + 24, lane.folded, C.muted);
     const name = f.text(left + 48, y + 24, f.fit(byId.get(lane.id)?.title || lane.id, end - left - 48 - 14 - f.measure(done, TYPE.tiny), TYPE.label), C.fg, TYPE.label);
@@ -115,7 +114,8 @@ export function map(f, board, { x, w, top, bottom }) {
     const item = byId.get(n.id);
     const on = n.id === board.selected;
     const far = !lit.has(n.id); // not on a path through the selected item
-    const [word, color] = standing(board, item, C);
+    const [word, name] = board.standing(item);
+    const color = C[name];
     const faded = (c) => (far ? mix(C.inset, c, 0.5) : c);
     const [left, right] = [X(n.x), X(n.x) + NODE];
     f.box("node", left, y, NODE, HIGH, Z.row, { fill: on ? C.box : C.bg, edge: on ? C.accent : far || color === C.muted ? C.input : color, stroke: on ? 4 : 2, radius: 16 });
@@ -130,17 +130,3 @@ export function map(f, board, { x, w, top, bottom }) {
 }
 
 const TITLE = 65; // from a box's top to the middle of its title
-
-// One or two words on where an item is, and their colour.
-function standing(board, item, C) {
-  const work = board.work.get(item.id);
-  if (item.status === "in_progress" || work) {
-    const state = stateOf(work);
-    return [state.text, C[state.kind]];
-  }
-  const waits = item.blockers.filter((id) => board.byId.has(id) && board.byId.get(id).status !== "closed").length;
-  if (waits) return [`waits on ${waits}`, C.muted];
-  const hint = hintOf(item, board.data.settings.labels);
-  if (hint) return [hint, C[hint]];
-  return board.data.ready.has(item.id) ? ["ready", C.done] : [item.status.replaceAll("_", " "), C.muted];
-}

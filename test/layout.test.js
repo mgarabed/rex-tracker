@@ -11,8 +11,8 @@ import { theme } from "../src/theme.js";
 import { draw } from "../src/view.js";
 
 const look = { cw: 16, ch: 34, colors: theme() };
-const INSIDE = { code: 1, button: 1, glyph: 1, dots: 1, caret: 1, tab: 1, node: 2, screen: 2, row: 2, sheet: 2, field: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
-const SOLID = new Set(["glyph", "dots", "links", "down", "hair", "scrollbar", "caret"]); // text can't be over these
+const INSIDE = { bar: 0, track: 1, code: 1, button: 1, glyph: 1, dots: 1, caret: 1, tab: 1, node: 2, screen: 2, row: 2, sheet: 2, field: 2, tabs: 3, tile: 4, lane: 5 }; // what may be in what
+const SOLID = new Set(["glyph", "dots", "links", "down", "hair", "scrollbar", "caret", "track", "bar"]); // text can't be over these
 // Text starts on a whole pixel, so it can be off by half of one, which is up to 0.7 units.
 const SIDE = 4; // the least between text and the side of its box
 
@@ -278,5 +278,133 @@ test("map: a dependency on an epic has a line, folded or not", () => {
     assert.equal(draw(board, 120, 40, look).shapes.filter((s) => s.kind === "links").length, 1, how);
     check(board, 120, 40, how);
     board.fold("a-1");
+  }
+});
+
+// What a drawing says, line by line.
+const linesOf = (f) => [...Map.groupBy(f.texts, (t) => Math.round(t.y)).entries()].sort(([a], [b]) => a - b).map(([, all]) => all.sort((a, b) => a.x - b.x).map((t) => t.s).join(" "));
+const under = (id, parent, over) => ({ id, title: `Title ${id}`, status: "open", priority: 2, created_at: at, dependencies: [], parent, ...over });
+
+test("list: an epic's row gives up its counts, then its bar, and never how much is closed", () => {
+  const seen = new Set();
+  for (let W = 40; W <= 240; W++) {
+    for (const title of ["Search", "A title that is much too long for its row ".repeat(4)]) {
+      const board = new Board(demo({ rows: [under("a-1", null, { issue_type: "epic", title }), under("a-2", "a-1"), under("a-3", "a-1", { status: "closed", closed_at: at })] }));
+      const list = (f) => ({ ...f, texts: f.texts.filter((t) => !board.split || t.x < board.split * f.cell) });
+      board.selected = "a-2"; // its page has no bar
+      const f = draw(board, W, 40, look);
+      const row = linesOf(list(f)).find((s) => s.startsWith("a-1 "));
+      const [counts, bar] = [row.includes("1 ready"), f.shapes.some((s) => s.kind === "track")];
+      assert.match(row, /\b1\/2\b/, `${W}`);
+      assert.ok(bar || !counts, `${W}`);
+      seen.add(`${bar} ${counts}`);
+    }
+  }
+  assert.ok(seen.has("true true") && seen.has("true false"), [...seen].join());
+});
+
+test("an item's page: what is under it, and its parent, open with a click", () => {
+  const rows = [
+    under("a-1", null, { issue_type: "epic", status: "in_progress" }), under("a-2", "a-1", { issue_type: "feature" }), under("a-3", "a-2", { status: "closed", closed_at: at }),
+    under("a-4", "a-2"), under("a-5", "a-1", { status: "closed", closed_at: at }), under("a-6", null, { issue_type: "epic" }), under("a-7", "a-1", { status: "in_progress" }),
+  ];
+  const board = new Board(demo({ rows }));
+  const page = (id) => (board.open(id), draw(board, 60, 60, look));
+  const opens = (f) => f.hits.filter((h) => h.what[0] === "open").map((h) => h.what[1]);
+  let f = page("a-1");
+  assert.deepEqual(opens(f), ["a-7", "a-2", "a-5"]);
+  const lines = linesOf(f);
+  assert.ok(lines.some((s) => s.startsWith("2/5 1 in progress")), lines.join("\n"));
+  assert.ok(lines.includes("a-2 Title a-2 1/2"), lines.join("\n"));
+  board.click(f.hits.find((h) => h.what[1] === "a-2").what);
+  assert.equal(board.item.id, "a-2");
+  f = page("a-2"); // not an epic
+  assert.deepEqual(opens(f), ["a-1", "a-4", "a-3"]);
+  assert.ok(linesOf(f).includes("Parent"));
+  assert.ok(linesOf(page("a-6")).includes("0/0 no items yet"));
+  assert.ok(!linesOf(page("a-4")).includes("Items"));
+});
+
+test("an item's page: Build is a quiet button for an epic, or another item with children", () => {
+  const board = new Board(demo());
+  const solid = (id) => (board.open(id), draw(board, 60, 60, look).hits.find((h) => h.what[1]?.[0] === "build").shape.solid);
+  assert.deepEqual([solid("app-60"), solid("app-1"), solid("app-5")], [true, false, false]);
+});
+
+test("map: an epic's box has the same count as the list, with what is deeper in it", () => {
+  const rows = [under("a-1", null, { issue_type: "epic" }), under("a-2", "a-1", { issue_type: "epic" }), under("a-3", "a-2"), under("a-4", "a-2", { status: "closed", closed_at: at }), under("a-5", "a-1")];
+  const board = new Board(demo({ rows }));
+  const says = () => draw(board, 60, 40, look).texts.some((t) => t.s === "1/3");
+  assert.ok(says());
+  board.show("map");
+  assert.ok(says());
+});
+
+test("list: a row says what its item's parent is, and in progress how much under it is closed, as far as there is room", () => {
+  const rows = [
+    under("a-1", null, { issue_type: "feature", title: "Big plan" }), under("b-1", "a-1", { status: "in_progress" }), under("b-2", "b-1"),
+    under("b-3", "b-1", { status: "closed", closed_at: at }), under("b-4", "b-4"), under("b-5", "gone"),
+  ];
+  const board = new Board(demo({ rows }));
+  board.selected = "b-4";
+  const lines = linesOf(draw(board, 90, 40, look));
+  for (const line of ["No worktree or tab 1/2 · Big plan", "a-1 Big plan 1/3 1 in progress · 1 ready", "P2 b-2 Title b-2 Title b-1", "P2 b-4 Title b-4", "P2 b-5 Title b-5"]) {
+    assert.ok(lines.includes(line), `${line}\n\n${lines.join("\n")}`);
+  }
+  for (const r of rows) if (r.id !== "a-1") r.title = "A title that is much too long for its row ".repeat(4);
+  const full = linesOf(draw(new Board(demo({ rows })), 60, 40, look));
+  assert.ok(full.some((s) => /^P2 b-2 A title that is [^…]*…$/.test(s)), full.join("\n")); // the item's own title comes first
+});
+
+test("list: an epic's row says what it needs or waits on itself, also without room for its counts", () => {
+  const rows = [
+    under("a-1", null, { issue_type: "feature", labels: ["you"] }), under("a-2", "a-1"),
+    under("c-1", null, { issue_type: "feature", labels: ["you"], dependencies: [{ issue_id: "c-1", depends_on_id: "a-2", type: "blocks" }] }), under("c-2", "c-1", { status: "closed", closed_at: at }),
+    under("d-1", null, { issue_type: "epic", status: "deferred" }), under("d-2", "d-1"),
+  ];
+  const board = new Board(demo({ rows }));
+  const row = (W, id) => linesOf(draw(board, W, 40, look)).find((s) => s.startsWith(`${id} `));
+  board.selected = "a-2";
+  assert.deepEqual(["a-1", "c-1", "d-1"].map((id) => row(90, id)), [
+    "a-1 Title a-1 0/1 you · 1 ready", "c-1 Title c-1 1/1 all done, waiting on a-2", "d-1 Title d-1 0/1 deferred · 1 ready"]);
+  assert.deepEqual(["a-1", "c-1", "d-1"].map((id) => row(40, id)), ["a-1 Title a-1 0/1 you", "c-1 Title c-1 1/1 waiting on a-2", "d-1 Title d-1 0/1 deferred"]);
+  // Green is only for what can be closed.
+  const green = () => draw(board, 90, 40, look).pics.some((p) => p.key.includes(`${look.colors.done} 1/1`));
+  assert.equal(green(), false);
+  board.data.items.find((i) => i.id === "a-2").status = "closed";
+  board.update();
+  assert.equal(green(), true);
+});
+
+test("a label says what an item needs only once it can be started, on the page and on the map", () => {
+  const rows = [under("a-1", null, { issue_type: "epic" }), under("a-2", "a-1", { status: "deferred", labels: ["build"] }), under("a-3", "a-1", { labels: ["build"] })];
+  const board = new Board(demo({ rows }));
+  board.open("a-1");
+  const lines = linesOf(draw(board, 60, 60, look));
+  for (const line of ["a-2 Title a-2 deferred", "a-3 Title a-3 build"]) assert.ok(lines.includes(line), lines.join("\n"));
+  board.show("map");
+  const words = draw(board, 120, 40, look).texts.map((t) => t.s);
+  assert.ok(words.includes("deferred") && words.includes("build"), words.join());
+});
+
+test("an item's page: one that is its own parent has none", () => {
+  const board = new Board(demo({ rows: [under("a-1", "a-1")] }));
+  board.open("a-1");
+  const f = draw(board, 60, 60, look);
+  assert.ok(!linesOf(f).includes("Parent"));
+  assert.ok(!f.hits.some((h) => h.what[0] === "open"));
+});
+
+test("list: a parent's title in the terminal's font keeps clear of the title over it", () => {
+  // Rows are at every height a line can have in its cell, which takes 17 of them.
+  const rows = [under("a-1", null, { issue_type: "epic", title: "日本語のとても長いタイトル ".repeat(4) }),
+    ...Array.from({ length: 34 }, (_, n) => under(`b-${n}`, "a-1", { status: "in_progress", title: ["👍🏽 emoji, then a title that goes on", "a jumpy title that goes on and on, ÅÉ"][n % 2] }))];
+  for (let W = 40; W <= 200; W += 23) {
+    const board = new Board(demo({ rows }));
+    board.open("more:progress");
+    for (let n = 0; n < 34; n++) {
+      board.key("down");
+      check(board, W, 30, `a parent in Japanese, row ${n}`);
+    }
   }
 });

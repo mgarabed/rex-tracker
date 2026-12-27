@@ -9,6 +9,31 @@ It sits in a pane next to your agents, and shows which of them is on which issue
 
 ![The list: items in progress, finished ones, epics with their progress and ready items, with the selected item beside them](docs/list.png)
 
+## What it works with
+
+| | Tested with |
+|---|---|
+| Rex | Server 1.1.0-preview.2 in daily use, with Rex for Mac 1.0.2. Stable Server 1.0.1 and 1.1.0-preview.4 on Linux only |
+| beads | `bd` 1.3.4 |
+| Node | 22.2, the oldest it supports, 24 and 26 |
+| Systems | macOS, and Linux in containers. Windows is untested |
+| iPad | Rex for iOS 1.0.4, showing a board that runs on a Mac. iPhones are untested |
+
+It shows the state of any agent that reports it to Rex. All but Claude Code were tried on Linux, with a stand-in for the model:
+
+| Agent | Tested |
+|---|---|
+| Claude Code 2.1.358 | In daily use |
+| Codex 0.180.0 | Working, needs you and finished all show |
+| OpenCode 2.6.7 | Working and needs you show, but it goes idle instead of finished. To Build with it, set [`command`](#settings) to `opencode --prompt` |
+| Pi 1.12.0 | Working and finished show. It never asked for anything in the test, so "needs you" is untested |
+| Crush 1.2.1 | Working, needs you and finished all show. Its help lists no way to start with a prompt, so Build probably doesn't suit it |
+
+OpenCode 1 reports nothing, so its items say "Tab open, no agent" even when it is waiting for you. Gemini CLI, Copilot CLI,
+Cursor and Antigravity CLI haven't been tried.
+
+## What it shows
+
 - **List.** Items in progress with their agent's live state, then finished items whose tab is still open, then epics, then
   ready, waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
 - **Epics.** Each open epic, and any other open item with children, has a row with how many of its items are closed, and
@@ -200,7 +225,7 @@ session, or tab on an iPad. Until you use the board, agent states can then be 10
 - Going to a tab needs Remote Control turned on in Rex. Without it, the board says so and stays where it is.
 - Its text is drawn as pictures, so the terminal can't find or select it, and `rex capture` doesn't show it. Drag over it to
   copy it. What the fonts lack, such as emoji and Japanese, and the live screens on the wall are in the terminal's own font.
-- It needs a terminal with Kitty graphics, and is only tested in Rex (Server 1.1.0-preview.2) on a Mac.
+- It needs a terminal with Kitty graphics, and is only tested in Rex. [What it works with](#what-it-works-with) has the versions.
 
 ## Development
 

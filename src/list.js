@@ -7,7 +7,7 @@ import { TYPE } from "./type.js";
 const HEADINGS = {
   progress: ["In progress", "run", STAGES.join(" · ")],
   finished: ["Finished", "done", "tab still open"],
-  epics: ["Epics", "muted", "items closed"],
+  epics: ["Epics", "fg", "items closed"],
   ready: ["Ready", "done", "priority, then age"],
   waiting: ["Waiting on other items", "muted", ""],
   later: ["Later", "muted", ""],

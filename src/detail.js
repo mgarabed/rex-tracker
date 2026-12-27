@@ -139,7 +139,7 @@ function item(f, board, page, { left, room }) {
   fact("Labels", i.labels.join(", "));
   if (work?.tree) fact("Branch", work.tree.branch ?? "none");
   fact("Tab", work?.pane?.name);
-  links(f, board, page, "Part of", i.parent ? [i.parent] : [], left, room);
+  links(f, board, page, "Parent", i.parent ? [i.parent] : [], left, room);
   children(f, board, page, left, room);
   links(f, board, page, "Waits on", i.blockers, left, room);
   links(f, board, page, "Unblocks", data.items.filter((o) => o.status !== "closed" && o.blockers.includes(i.id)).map((o) => o.id), left, room);

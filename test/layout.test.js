@@ -303,7 +303,7 @@ test("list: an epic's row gives up its counts, then its bar, and never how much 
   assert.ok(seen.has("true true") && seen.has("true false"), [...seen].join());
 });
 
-test("an item's page: what is under it, and what it is part of, open with a click", () => {
+test("an item's page: what is under it, and its parent, open with a click", () => {
   const rows = [
     under("a-1", null, { issue_type: "epic", status: "in_progress" }), under("a-2", "a-1", { issue_type: "feature" }), under("a-3", "a-2", { status: "closed", closed_at: at }),
     under("a-4", "a-2"), under("a-5", "a-1", { status: "closed", closed_at: at }), under("a-6", null, { issue_type: "epic" }), under("a-7", "a-1", { status: "in_progress" }),
@@ -320,7 +320,7 @@ test("an item's page: what is under it, and what it is part of, open with a clic
   assert.equal(board.item.id, "a-2");
   f = page("a-2"); // not an epic
   assert.deepEqual(opens(f), ["a-1", "a-4", "a-3"]);
-  assert.ok(linesOf(f).includes("Part of"));
+  assert.ok(linesOf(f).includes("Parent"));
   assert.ok(linesOf(page("a-6")).includes("0/0 no items yet"));
   assert.ok(!linesOf(page("a-4")).includes("Items"));
 });

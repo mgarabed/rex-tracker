@@ -9,7 +9,7 @@ what is being worked on, what is ready and what is waiting, in a pane next to th
   ready, waiting and later items. From 104 columns the selected item is beside it; in a narrower pane it opens over the list.
 - **Epics.** Each open epic has a row with how many of its items are closed, and says when it is ready to close. One in
   progress is with the other items in progress. The page of any item with children lists them and how far they have come,
-  and an item's page names what it is part of. Click one to open it.
+  and an item's page names its parent. Click one to open it.
 - **Map.** Open items that depend on each other, in columns by how many steps they are from being able to start. Epics are
   boxes that fold. The selected item's whole path is lit.
 - **Wall.** The live screen of every item whose tab is open: those in progress, with the ones that need you first, then

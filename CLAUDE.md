@@ -41,6 +41,8 @@ Work items are in beads (`bd`, tested with 1.3.4), on the maintainer's machine o
   `REX_TRACKER_STATE`.
   - New state on `Board` that a user would miss after a restart goes in `state()` and `restore()`.
   - Anything a restart would lose or leave behind goes in `occupied()`. Programs started with `run` are already counted.
+- A board rests when `used()` in `app.js` hasn't been called for 10 minutes. Call it for anything that shows someone is there,
+  and never for what the terminal answers by itself.
 - `model.js` and `pulls.js` are shared with herdr-tracker. Fix a bug there in both.
 - Keys only reach what is drawn: `Board.stops()` is the one list of what can be selected in each view.
 - Start commands as a list of arguments, never as a shell string. Text from outside goes through `text.js`'s `safe`; `frame.js`

@@ -10,6 +10,8 @@ import { Updater, occupied, reasonIn } from "./update.js";
 import { draw } from "./view.js";
 
 const SPIN_MS = 100;
+const REST_MS = 600000; // how long after it was last used a board rests
+const REST_SPIN = 10; // how many times slower the spinner is then. A still one would look like a stuck agent
 const NOTE_MS = 5000;
 const PAUSE_MS = 150; // how long the selection rests on an item before its text is read
 const SETTLED_MS = 150; // how long after the last resize everything is drawn again
@@ -32,8 +34,8 @@ function hand(command, args, input) {
   child.stdin?.end(input);
 }
 
-// `state` is from the board this one takes over from, when it was restarted to run newer code.
-export function start({ store, rex = null, view = "list", state = null, log = () => {}, stdin = process.stdin, stdout = process.stdout }) {
+// `state` is from the board this one takes over from, when it was restarted to run newer code. `now` is the clock for resting.
+export function start({ store, rex = null, view = "list", state = null, log = () => {}, stdin = process.stdin, stdout = process.stdout, now = Date.now }) {
   const mac = process.platform === "darwin";
   const input = new Input();
   const screen = new Screen((s) => stdout.write(s));
@@ -45,6 +47,18 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
   let tap = null; // a click that is being shown before it is done: { what, timer }
   let [pressedAt, over22] = [0, false];
   let [cell, pixels] = [null, false]; // what the terminal said of its cells' size, and of giving the mouse in pixels
+  let [usedAt, away, beat] = [now(), false, 0]; // `away` is whether the board's tab was hidden when Rex was last read
+
+  // ---- resting: a board that nobody uses reads and draws less
+
+  const idle = () => now() - usedAt >= REST_MS;
+  // Called for everything that shows someone is here. The first one after a rest catches up on everything.
+  function used(back = idle()) {
+    usedAt = now();
+    if (!back) return;
+    store.back();
+    store.readTerminals().then(() => board.view === "wall" && store.readScreens());
+  }
 
   // ---- drawing: at most one frame at a time, and none while the terminal is still busy with the last
 
@@ -119,7 +133,10 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     board.update();
     return board.tiles();
   };
+  store.resting = idle;
   store.changed = () => {
+    if (away && !store.hidden) used(); // going back to a tab may give no focus report
+    away = store.hidden;
     board.update();
     after();
   };
@@ -186,6 +203,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
 
   function handle(e) {
     if (e.key === "interrupt") return stop();
+    if (e.key || e.mouse || e.wheel || e.paste !== undefined) used(); // not what the terminal answers by itself
     if (tap && (e.key || e.wheel || e.paste !== undefined || e.mouse === "press")) tapDone(), paint();
     if (e.mouse) return point(e);
     if (e.key || e.wheel) {
@@ -215,8 +233,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
     } else if (e.focus === false) leave();
     else if (e.focus) {
       stdout.write(ASK_COLORS); // the theme may have changed
-      store.back();
-      store.readTerminals().then(() => board.view === "wall" && store.readScreens());
+      used(true);
     }
   }
   stdin.on("data", (data) => {
@@ -227,6 +244,7 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
 
   // While a pane is being resized each size is drawn. Once it stops, everything is sent again to be sure.
   stdout.on("resize", () => {
+    used();
     stdout.write(ASK_CELL);
     measure();
     pointer.clear();
@@ -264,9 +282,10 @@ export function start({ store, rex = null, view = "list", state = null, log = ()
   });
 
   const timers = [
-    setInterval(() => updater.tick(store.hidden), 1000), // before the store's, whose reads it waits for
+    setInterval(() => updater.tick(store.hidden || idle()), 1000), // before the store's, whose reads it waits for
     setInterval(() => store.tick?.(board.view === "wall" && !board.covered), 1000),
     setInterval(() => {
+      if (idle() && ++beat % REST_SPIN) return;
       if (!frame?.animated || store.hidden || wanted || blocked) return;
       spin++;
       paint(true);

@@ -1,0 +1,22 @@
+name: Feature
+description: Something the board should do or show
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The board shows which agent is on which item and what needs a person. It never changes items, so editing, commenting, triage and merging are out of scope.
+
+        Issues are public. Leave out private project names, folders and items.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is missing
+      description: What you were trying to see or do, and what you do now instead.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could look or work, if you have an idea.

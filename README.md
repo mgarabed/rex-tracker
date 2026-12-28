@@ -3,7 +3,7 @@
 [![Tests](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/mgarabed/rex-tracker/actions/workflows/test.yml)
 
 A [beads](https://github.com/gastownhall/beads) (`bd`) issue board for the [Rex](https://www.superlogical.com/rex) terminal.
-See which coding agent needs you, what's ready to start, and what's blocking the rest.
+Kick off agents in new tabs, and see which one needs you, what's ready, and what's blocked.
 
 It sits in a pane next to your agents, and shows which of them is on which issue.
 
@@ -61,9 +61,8 @@ never changes your items. The pictures here show a made-up project. Once it is [
 You need Rex, Node 22.2 or later, and `bd` on your PATH. Installing takes `git`, which the board also uses to find worktrees.
 `gh` is optional, and adds pull requests and checks. There is nothing to build.
 
-With [rexpkg](https://github.com/bedirhangull/rexpkg), a community tool that installs Rex plugins, once the board is listed in
-its [registry](https://github.com/bedirhangull/rex-plugin-registry), which it isn't yet
-([soon](https://github.com/bedirhangull/rex-plugin-registry/pull/91)!):
+With [rexpkg](https://github.com/bedirhangull/rexpkg), a community tool that installs Rex plugins from the
+[Rex plugin marketplace](https://rexpluginmarketplace.com/plugins/rex-tracker):
 
 ```sh
 rexpkg install rex-tracker
@@ -72,7 +71,7 @@ rexpkg install rex-tracker
 If you don't have rexpkg, first run `brew install bedirhangull/tap/rexpkg` and `rexpkg init`, which adds a line to your
 `init.lua`. If you installed the board by hand before, first delete its folder and its lines in `init.lua`, or it loads twice.
 
-Or by hand, which works now:
+Or by hand:
 
 ```sh
 git clone https://github.com/mgarabed/rex-tracker ~/.config/rex/plugins/rex-tracker

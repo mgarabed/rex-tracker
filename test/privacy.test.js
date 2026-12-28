@@ -26,7 +26,7 @@ test("no home folders, addresses or item ids in files or commit messages", () =>
     }
   };
   for (const path of git("ls-files", "--cached", "--others", "--exclude-standard").split("\n").filter(Boolean)) {
-    if (!path.endsWith(".png") && !path.startsWith(".beads/") && existsSync(join(root, path))) check(readFileSync(join(root, path), "utf8"), path);
+    if (!/\.(?:png|gif)$/.test(path) && !path.startsWith(".beads/") && existsSync(join(root, path))) check(readFileSync(join(root, path), "utf8"), path);
   }
   check(git("log", "--format=%B"), "a commit message");
 });

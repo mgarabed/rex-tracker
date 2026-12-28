@@ -7,6 +7,8 @@ Kick off agents in new tabs, and see which one needs you, what's ready, and what
 
 It sits in a pane next to your agents, and shows which of them is on which issue.
 
+![An agent's item turns to "Needs you" and moves to the top of the list. A click goes to the agent's tab, where its question is answered. Back on the board, Build shows its command and starts an agent on a ready item in a new tab. The wall then shows the agents' screens, the new one included](docs/board.gif)
+
 ![The list: items in progress, finished ones, epics with their progress and ready items, with the selected item beside them](docs/list.png)
 
 ## What it works with

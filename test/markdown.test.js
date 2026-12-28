@@ -81,6 +81,9 @@ test("spans: code, bold, italic and struck", () => {
   assert.deepEqual(look("Run `npm test`, **now** or *later*, ~~never~~."), [["Run "], ["npm test", "code"], [", "], ["now", "strong"], [" or "], ["later", "em"], [", "], ["never", "strike"], ["."]]);
   assert.deepEqual(look("__a__ _b_ ***c*** **d `e*` f**"), [["a", "strong"], [" "], ["b", "em"], [" "], ["c", "strong", "em"], [" "], ["d ", "strong"], ["e*", "strong", "code"], [" f", "strong"]]);
   assert.deepEqual(look("``a ` b``"), [["a ` b", "code"]]);
+  assert.deepEqual(look("**a `x``y` b**"), [["a ", "strong"], ["x``y", "strong", "code"], [" b", "strong"]]);
+  assert.deepEqual(look("**a ``x`y`` b**"), [["a ", "strong"], ["x`y", "strong", "code"], [" b", "strong"]]);
+  assert.deepEqual(look("**a ``x` b**"), [["a ``x` b", "strong"]]);
 });
 
 test("spans: marks that aren't around words stay", () => {
@@ -99,6 +102,7 @@ test("spans: links, and addresses on their own", () => {
   assert.deepEqual(look("**https://example.com/a**, https://example.com/b."), [["https://example.com/a", "strong", "https://example.com/a"], [", "], ["https://example.com/b", "https://example.com/b"], ["."]]);
   assert.deepEqual(look("`https://example.com`"), [["https://example.com", "code"]]);
   assert.deepEqual(look("[](https://example.com/)"), [["https://example.com/", "https://example.com/"]]);
+  assert.deepEqual(look(`[see [a](b) [c]](${to})`), [["see ", to], ["a", to], [" (b)", to], [" [c]", to]]);
 });
 
 test("spans: only web addresses can be opened, and the others can be read", () => {
@@ -119,4 +123,16 @@ test("odd text takes no time", () => {
     parse(`| a |\n|---|\n${text} |`);
   }
   assert.ok(performance.now() - from < 4000, `${performance.now() - from} ms`);
+  // Where the time doubles with each piece, 200 would never end. So fewer come first, which are slow enough to fail.
+  const many = (count, piece, between) => Array.from({ length: count }, (_, n) => piece(n)).join(between);
+  for (const count of [20, 26, 200]) {
+    const code = many(count, (n) => `\`\`a${n}\`\``, " ");
+    const links = many(count, (n) => `[#${n}](https://example.com/${n})`, ", ");
+    for (const text of [`[${links}]`, ...["**", "__", "~~", "*", "_"].map((mark) => `${mark}Note: ${code}`)]) {
+      const start = performance.now();
+      spans(text);
+      const took = performance.now() - start;
+      assert.ok(took < 1000, `${took} ms for ${count} in ${text.slice(0, 20)}`);
+    }
+  }
 });

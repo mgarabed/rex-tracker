@@ -117,19 +117,28 @@ function level(row, count) {
 
 // ---- in a line
 
-const INSIDE = "((?:`+[^`]+`+|\\\\.|[^\\\\`])+?)"; // of two marks: inline code is taken whole
+// What is between two marks, as the group `name`. Inline code in it is taken whole: up to as many backticks as it began with, or
+// else up to the next ones. There must be only one way to match a text here, or the time doubles with each piece of code in it.
+// So the code is found in a lookahead, which isn't tried in another way once it has matched. Other characters have loops of their
+// own, because going round one with groups in it is slow.
+const inside = (name) => {
+  const [code, ticks] = [`${name}Code`, `${name}Ticks`];
+  const whole = `(?<${ticks}>\`+)(?!\`).+?(?<!\`)\\k<${ticks}>(?!\`)|\`+(?!\`)[^\`]+\`+(?!\`)`;
+  return `(?<${name}>(?:[^\\\\\`]+?|(?=[\\\\\`]))(?:(?:\\\\.|(?=(?<${code}>${whole}))\\k<${code}>)[^\\\\\`]*?)*?)`;
+};
 const INLINE = new RegExp([
   /\\(?<escaped>[!-/:-@[-`{-~])/,
   /(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\k<ticks>(?!`)/,
-  /!?\[(?<label>(?:[^[\]]|\[[^[\]]*\](?:\([^()]*\))?)*)\]\(\s*(?:<(?<angled>[^<>]*)>|(?<to>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*))(?:\s+"[^"]*"|\s+'[^']*')?\s*\)/,
+  // The (?!...) in the label is there so that the (...) after a [...] in it can be matched in one way only.
+  /!?\[(?<label>(?:[^[\]]|\[[^[\]]*\](?:\([^()]*\)|(?!\([^()]*\))))*)\]\(\s*(?:<(?<angled>[^<>]*)>|(?<to>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*))(?:\s+"[^"]*"|\s+'[^']*')?\s*\)/,
   /<(?<auto>https?:\/\/[^\s<>]+)>/,
   /(?<!\w)(?<bare>https?:\/\/[^\s<>`]+)/,
   // Marks around words, and not the stars in `src/*.js` or the lines in `a_long_name` when those aren't in inline code.
-  `(?<![\\\\*/])\\*\\*(?=\\S)${INSIDE.replace("(", "(?<strong>")}(?<!\\s)\\*\\*(?!\\*)`,
-  `(?<![\\w\\\\])__(?=\\S)${INSIDE.replace("(", "(?<strong2>")}(?<!\\s)__(?!\\w)`,
-  `(?<=^|[\\s([{"'“‘—–_~-])\\*(?=[^\\s*])${INSIDE.replace("(", "(?<em>")}(?<![\\s*])\\*(?![\\w*])`,
-  `(?<![\\w\\\\_])_(?=[^\\s_])${INSIDE.replace("(", "(?<em2>")}(?<![\\s_])_(?![\\w_])`,
-  `~~(?=\\S)${INSIDE.replace("(", "(?<strike>")}(?<!\\s)~~`,
+  `(?<![\\\\*/])\\*\\*(?=\\S)${inside("strong")}(?<!\\s)\\*\\*(?!\\*)`,
+  `(?<![\\w\\\\])__(?=\\S)${inside("strong2")}(?<!\\s)__(?!\\w)`,
+  `(?<=^|[\\s([{"'“‘—–_~-])\\*(?=[^\\s*])${inside("em")}(?<![\\s*])\\*(?![\\w*])`,
+  `(?<![\\w\\\\_])_(?=[^\\s_])${inside("em2")}(?<![\\s_])_(?![\\w_])`,
+  `~~(?=\\S)${inside("strike")}(?<!\\s)~~`,
 ].map((r) => r.source ?? r).join("|"), "g");
 
 // A line as pieces, { s }, each with what applies to it: `code`, `strong`, `em`, `strike`, and `href`, an address that can be

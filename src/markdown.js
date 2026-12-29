@@ -117,45 +117,84 @@ function level(row, count) {
 
 // ---- in a line
 
-// What is between two marks, as the group `name`. Inline code in it is taken whole: up to as many backticks as it began with, or
-// else up to the next ones. There must be only one way to match a text here, or the time doubles with each piece of code in it.
-// So the code is found in a lookahead, which isn't tried in another way once it has matched. Other characters have loops of their
-// own, because going round one with groups in it is slow.
-const inside = (name) => {
-  const [code, ticks] = [`${name}Code`, `${name}Ticks`];
-  const whole = `(?<${ticks}>\`+)(?!\`).+?(?<!\`)\\k<${ticks}>(?!\`)|\`+(?!\`)[^\`]+\`+(?!\`)`;
-  return `(?<${name}>(?:[^\\\\\`]+?|(?=[\\\\\`]))(?:(?:\\\\.|(?=(?<${code}>${whole}))\\k<${code}>)[^\\\\\`]*?)*?)`;
+// Marks around words, and not the stars in `src/*.js` or the lines in `a_long_name` when those aren't in inline code: what each
+// one means, where it can open and where it can close. Where it can close can overlap, as in ~~~, so `closes` takes no characters.
+const MARKS = {
+  stars: { look: "strong", opens: /(?<![\\*/])\*\*(?=\S)/, closes: /(?<!\s)(?=\*\*(?!\*))/g },
+  lines: { look: "strong", opens: /(?<![\w\\])__(?=\S)/, closes: /(?<!\s)(?=__(?!\w))/g },
+  star: { look: "em", opens: /(?<=^|[\s([{"'“‘—–_~-])\*(?=[^\s*])/, closes: /(?<![\s*])(?=\*(?![\w*]))/g },
+  line: { look: "em", opens: /(?<![\w\\_])_(?=[^\s_])/, closes: /(?<![\s_])(?=_(?![\w_]))/g },
+  waves: { look: "strike", opens: /~~(?=\S)/, closes: /(?<!\s)(?=~~)/g },
 };
+const NESTED = 10; // marks in marks, beyond which they are text
+
+// What a line can have in it. Of marks it only finds where they open. Looking for the end here too would start again at every
+// mark that has none, and there are texts for which that takes minutes. For the same reason each part must have only one way to
+// match a text: the (?!...) in the label is there so that the (...) after a [...] in it has one.
 const INLINE = new RegExp([
   /\\(?<escaped>[!-/:-@[-`{-~])/,
   /(?<!`)(?<ticks>`+)(?!`)(?<code>.+?)(?<!`)\k<ticks>(?!`)/,
-  // The (?!...) in the label is there so that the (...) after a [...] in it can be matched in one way only.
   /!?\[(?<label>(?:[^[\]]|\[[^[\]]*\](?:\([^()]*\)|(?!\([^()]*\))))*)\]\(\s*(?:<(?<angled>[^<>]*)>|(?<to>[^()\s]*(?:\([^()\s]*\)[^()\s]*)*))(?:\s+"[^"]*"|\s+'[^']*')?\s*\)/,
   /<(?<auto>https?:\/\/[^\s<>]+)>/,
   /(?<!\w)(?<bare>https?:\/\/[^\s<>`]+)/,
-  // Marks around words, and not the stars in `src/*.js` or the lines in `a_long_name` when those aren't in inline code.
-  `(?<![\\\\*/])\\*\\*(?=\\S)${inside("strong")}(?<!\\s)\\*\\*(?!\\*)`,
-  `(?<![\\w\\\\])__(?=\\S)${inside("strong2")}(?<!\\s)__(?!\\w)`,
-  `(?<=^|[\\s([{"'“‘—–_~-])\\*(?=[^\\s*])${inside("em")}(?<![\\s*])\\*(?![\\w*])`,
-  `(?<![\\w\\\\_])_(?=[^\\s_])${inside("em2")}(?<![\\s_])_(?![\\w_])`,
-  `~~(?=\\S)${inside("strike")}(?<!\\s)~~`,
-].map((r) => r.source ?? r).join("|"), "g");
+  ...Object.entries(MARKS).map(([name, { opens }]) => new RegExp(`(?<${name}>${opens.source})`)),
+].map((r) => r.source).join("|"), "g");
+
+// For each place in a line, where the next one is that a mark could close: one further, but past what a \ escapes, and past
+// inline code. Backticks that no others match are text.
+function stepsOf(text) {
+  const steps = new Int32Array(text.length + 1);
+  const next = new Map(); // where the nearest run of so many backticks ends
+  let end = 0; // of the run that `at` is in
+  for (let at = text.length - 1; at >= 0; at--) {
+    steps[at] = at + 1;
+    if (text[at] === "\\") steps[at] = Math.min(at + 2, text.length);
+    if (text[at] !== "`") continue;
+    if (text[at + 1] !== "`") end = at + 1;
+    steps[at] = next.get(end - at) ?? end;
+    if (text[at - 1] !== "`") next.set(end - at, end);
+  }
+  return steps;
+}
+
+// For each place in a line, where a mark closes that is still open there, or -1.
+function endsOf(text, steps, { closes }) {
+  const ends = new Int32Array(text.length + 1).fill(-1);
+  const can = new Set(Array.from(text.matchAll(closes), (m) => m.index));
+  for (let at = text.length - 1; at >= 0; at--) ends[at] = can.has(at) ? at : ends[steps[at]];
+  return ends;
+}
 
 // A line as pieces, { s }, each with what applies to it: `code`, `strong`, `em`, `strike`, and `href`, an address that can be
 // opened.
-export function spans(text, look = {}) {
+export function spans(text, look = {}, deep = 0) {
+  if (deep > NESTED) return text ? [{ ...look, s: text }] : [];
   const out = [];
   const add = (s, more) => s && out.push({ ...look, ...more, s });
+  const inline = new RegExp(INLINE); // its own, because it keeps its place
+  const ends = {};
+  let steps;
   let at = 0;
-  for (const m of text.matchAll(INLINE)) {
+  for (let m; (m = inline.exec(text)); ) {
     const g = m.groups;
+    const name = Object.keys(MARKS).find((k) => g[k]);
+    let end;
+    if (name) {
+      steps ??= stepsOf(text);
+      ends[name] ??= endsOf(text, steps, MARKS[name]);
+      end = ends[name][steps[inline.lastIndex]]; // there is at least one character in it
+      if (end < 0) {
+        inline.lastIndex = m.index + 1;
+        continue;
+      }
+    }
     add(text.slice(at, m.index));
-    at = m.index + m[0].length;
-    if (g.escaped) add(g.escaped);
+    at = inline.lastIndex;
+    if (name) {
+      for (const span of spans(text.slice(at, end), { ...look, [MARKS[name].look]: true }, deep + 1)) out.push(span);
+      at = inline.lastIndex = end + g[name].length;
+    } else if (g.escaped) add(g.escaped);
     else if (g.code) add(g.code.trim() || g.code, { code: true });
-    else if (g.strong ?? g.strong2) out.push(...spans(g.strong ?? g.strong2, { ...look, strong: true }));
-    else if (g.em ?? g.em2) out.push(...spans(g.em ?? g.em2, { ...look, em: true }));
-    else if (g.strike) out.push(...spans(g.strike, { ...look, strike: true }));
     else if (g.auto) add(g.auto, link(g.auto));
     else if (g.bare) {
       const s = ended(g.bare);
@@ -163,13 +202,11 @@ export function spans(text, look = {}) {
       add(s, link(s));
     } else {
       const to = g.angled ?? g.to ?? "";
-      const label = spans(g.label, look).map(({ href, ...span }) => span);
       const { href } = link(to);
-      if (href) out.push(...(label.length ? label : [{ ...look, s: to }]).map((span) => ({ ...span, href })));
-      else {
-        out.push(...label);
-        if (to && to !== g.label) add(label.length ? ` (${to})` : to); // it can't be opened, but it can be read
-      }
+      const label = spans(g.label, look, deep + 1).map(({ href: _, ...span }) => (href ? { ...span, href } : span));
+      for (const span of label) out.push(span);
+      if (href && !label.length) add(to, { href });
+      else if (!href && to && to !== g.label) add(label.length ? ` (${to})` : to); // it can't be opened, but it can be read
     }
   }
   add(text.slice(at));
@@ -178,12 +215,13 @@ export function spans(text, look = {}) {
 
 // Without what ends the sentence an address is in.
 function ended(url) {
-  let s = url;
+  let extra = 0; // how many more ) than ( there are
+  for (const c of url) extra += c === ")" ? 1 : c === "(" ? -1 : 0;
+  let end = url.length;
   for (;;) {
-    const less = s.replace(/[.,;:!?'"*_~\]]+$/, "");
-    const next = less.endsWith(")") && less.split(")").length > less.split("(").length ? less.slice(0, -1) : less;
-    if (next === s) return s;
-    s = next;
+    if (url[end - 1] === ")" && extra > 0) extra--;
+    else if (!end || !`.,;:!?'"*_~]`.includes(url[end - 1])) return url.slice(0, end);
+    end--;
   }
 }
 

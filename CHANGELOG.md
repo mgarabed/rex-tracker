@@ -3,6 +3,12 @@
 What changes for people who use the board, newest version first. A version's date is on its
 [release](https://github.com/mgarabed/rex-tracker/releases).
 
+## Unreleased
+
+- Some text in an item no longer freezes the board, or closes it: links inside brackets, code after a `**` that isn't closed,
+  many marks inside each other, and an address with many brackets or dots after it.
+- Text in bold, italics or struck through is drawn that way when there are different numbers of backticks in it.
+
 ## 0.1.0
 
 The first release: a board for [beads](https://github.com/gastownhall/beads) (`bd`) issues, in a pane of the

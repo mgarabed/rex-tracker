@@ -81,6 +81,13 @@ test("spans: code, bold, italic and struck", () => {
   assert.deepEqual(look("Run `npm test`, **now** or *later*, ~~never~~."), [["Run "], ["npm test", "code"], [", "], ["now", "strong"], [" or "], ["later", "em"], [", "], ["never", "strike"], ["."]]);
   assert.deepEqual(look("__a__ _b_ ***c*** **d `e*` f**"), [["a", "strong"], [" "], ["b", "em"], [" "], ["c", "strong", "em"], [" "], ["d ", "strong"], ["e*", "strong", "code"], [" f", "strong"]]);
   assert.deepEqual(look("``a ` b``"), [["a ` b", "code"]]);
+  assert.deepEqual(look("**a `x``y` b**"), [["a ", "strong"], ["x``y", "strong", "code"], [" b", "strong"]]);
+  assert.deepEqual(look("**a ``x`y`` b**"), [["a ", "strong"], ["x`y", "strong", "code"], [" b", "strong"]]);
+  assert.deepEqual(look("**a ``x` b**"), [["a ``x` b", "strong"]]);
+  assert.deepEqual(look("**the ` key in ``x y`` now**"), [["the ` key in ", "strong"], ["x y", "strong", "code"], [" now", "strong"]]);
+  assert.deepEqual(look("~~~~~~ ___a___"), [["~", "strike"], ["~ "], ["a", "strong", "em"]]);
+  assert.deepEqual(look("**a ` b**"), [["a ` b", "strong"]]);
+  assert.deepEqual(look("**a \\`` b**"), [["a ", "strong"], ["`", "strong"], ["` b", "strong"]]);
 });
 
 test("spans: marks that aren't around words stay", () => {
@@ -99,6 +106,8 @@ test("spans: links, and addresses on their own", () => {
   assert.deepEqual(look("**https://example.com/a**, https://example.com/b."), [["https://example.com/a", "strong", "https://example.com/a"], [", "], ["https://example.com/b", "https://example.com/b"], ["."]]);
   assert.deepEqual(look("`https://example.com`"), [["https://example.com", "code"]]);
   assert.deepEqual(look("[](https://example.com/)"), [["https://example.com/", "https://example.com/"]]);
+  assert.deepEqual(look(`(https://example.com/a.).)`), [["("], ["https://example.com/a", "https://example.com/a"], [".).)"]]);
+  assert.deepEqual(look(`[see [a](b) [c]](${to})`), [["see ", to], ["a", to], [" (b)", to], [" [c]", to]]);
 });
 
 test("spans: only web addresses can be opened, and the others can be read", () => {
@@ -119,4 +128,33 @@ test("odd text takes no time", () => {
     parse(`| a |\n|---|\n${text} |`);
   }
   assert.ok(performance.now() - from < 4000, `${performance.now() - from} ms`);
+  // Where the time doubles with each piece, 200 would never end. So fewer come first, which are slow enough to fail.
+  const many = (count, piece, between = "") => Array.from({ length: count }, (_, n) => piece(n)).join(between);
+  const quick = (text) => {
+    const start = performance.now();
+    spans(text);
+    const took = performance.now() - start;
+    assert.ok(took < 1000, `${took} ms for ${text.length} characters that begin with ${text.slice(0, 20)}`);
+  };
+  const marks = ["**", "__", "~~", "*", "_"];
+  for (const count of [20, 26, 200]) {
+    quick(`[${many(count, (n) => `[#${n}](https://example.com/${n})`, ", ")}]`);
+    for (const mark of marks) quick(`${mark}Note: ${many(count, (n) => `\`\`a${n}\`\``, " ")}`);
+  }
+  for (const mark of marks) {
+    quick(` ${mark}a`.repeat(20000));
+    quick(`${mark}a \\\`\` `.repeat(2000));
+    quick(`${mark}a `.repeat(2000) + many(300, (n) => "`".repeat(n + 1), " x "));
+  }
+  quick(`https://a${")".repeat(60000)}`);
+  quick(`https://a${".".repeat(4000)}a${")".repeat(4000)}`);
+});
+
+test("marks in marks end somewhere, and lose nothing", () => {
+  assert.deepEqual(look("**a *b ~~c~~***"), [["a ", "strong"], ["b ", "strong", "em"], ["c", "strong", "em", "strike"]]);
+  for (const count of [10, 20, 20000]) {
+    const text = spans(`${"**a ".repeat(count)}x${"**".repeat(count)}`).map(({ s }) => s).join("");
+    assert.equal(text.replaceAll("**", ""), `${"a ".repeat(count)}x`);
+  }
+  assert.equal(spans(`**${"\\*".repeat(200000)}**`).length, 200000); // more than a call can have arguments
 });

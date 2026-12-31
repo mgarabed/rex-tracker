@@ -27,6 +27,9 @@ Work items are in beads (`bd`, tested with 1.3.4 and 1.4.2), on the maintainer's
 - Close with `bd close <id> --reason "<why>"` once the work is merged.
 - Never run `bd dolt remote add`, `bd dolt push`, `bd sync` or `bd export`: they can publish the backlog.
 
+## Releasing
+Release only when asked. The steps are in `CONTRIBUTING.md`, and the maintainer does the ones from the tag on.
+
 ## Code
 - Data comes in through `store.js` (bd, git, gh) and `rex.js` (Rex). `model.js` and `pulls.js` make sense of it.
   `board.js` holds what is selected, open and scrolled. `view.js`, `list.js`, `map.js`, `wall.js` and `detail.js` draw it

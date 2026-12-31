@@ -48,3 +48,26 @@ ones that matter most:
 
 Pull requests are merged with a merge commit, so your commits stay as you wrote them. What you send is under the project's
 [MIT license](LICENSE).
+
+## Releasing
+
+This part is for the maintainer. A plain `git pull` and `rexpkg update` take the newest `main`, so a change reaches people when
+it is merged. A release says what is new, and is the only way that people who pin a version get it, so release soon after a
+fix that matters.
+
+1. Choose the version, `X.Y.Z`. While it starts with 0, raise the last number for fixes only, and the middle one for anything
+   new or anything that works differently.
+2. In a pull request, rename `## Unreleased` in `CHANGELOG.md` to `## X.Y.Z`, and set the same `version` in `package.json`. Check
+   that the changelog has everything people will notice since the last tag: `git log --first-parent vLAST..main`.
+3. Write the release's notes: what is new, how to update, and a link to the changelog. Links and pictures in them point at the
+   tag, `vX.Y.Z`, and not at `main`, so they stay right. They work once the tag exists.
+4. Merge the pull request, once its tests pass. Then tag the merge, and publish the release:
+
+   ```sh
+   git switch main && git pull --ff-only
+   git tag -a vX.Y.Z -m vX.Y.Z
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --verify-tag --title "vX.Y.Z: WHAT IS NEW" --notes-file NOTES.md
+   ```
+
+There is nothing to build or upload, and the board isn't on npm. The Rex plugin marketplace needs no new entry.

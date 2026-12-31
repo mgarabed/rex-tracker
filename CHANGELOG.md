@@ -3,7 +3,7 @@
 What changes for people who use the board, newest version first. A version's date is on its
 [release](https://github.com/mgarabed/rex-tracker/releases).
 
-## Unreleased
+## 0.1.1
 
 - Some text in an item no longer freezes the board, or closes it: links inside brackets, code after a `**` that isn't closed,
   many marks inside each other, and an address with many brackets or dots after it.

@@ -1,6 +1,6 @@
 {
   "name": "rex-tracker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A beads (bd) issue board for the Rex terminal. Kick off agents in new tabs, and see which one needs you, what's ready, and what's blocked.",
   "license": "MIT",
   "private": true,
